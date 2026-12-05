@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ChzzkStamp</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <header class="header">
+    <div class="brand">
+      <span class="heart">♥</span>
+      <span class="name">ChzzkStamp</span>
+    </div>
+    <div class="header-actions">
+      <select id="langSelect" class="lang-select" title="Language">
+        <option value="auto">Auto</option>
+        <option value="ja">日本語</option>
+        <option value="en">English</option>
+        <option value="ko">한국어</option>
+      </select>
+      <button type="button" id="exportBtn" class="btn btn-sub"></button>
+    </div>
+  </header>
+
+  <section id="activeSection" class="active-card hidden">
+    <div class="active-meta">
+      <span id="activeBadge" class="badge">CHZZK</span>
+      <span id="activeTitle" class="active-title">-</span>
+    </div>
+    <div class="active-actions">
+      <button type="button" id="togglePanelBtn" class="btn btn-sub"></button>
+      <button type="button" id="stampNowBtn" class="btn btn-primary"></button>
+    </div>
+    <div class="active-actions">
+      <button type="button" id="tabRecordBtn" class="btn btn-rec"></button>
+    </div>
+    <div id="tabRecHint" class="rec-hint"></div>
+  </section>
+
+  <section class="list-header">
+    <span id="listHeaderLabel"></span>
+    <span id="memoCount" class="count"></span>
+  </section>
+
+  <main id="memoList" class="memo-list"></main>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="../src/core.js"></script>
+  <script src="../src/i18n.js"></script>
+  <script src="../src/audio-utils.js"></script>
+  <script src="../src/storage.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

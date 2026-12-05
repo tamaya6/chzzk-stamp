@@ -1,0 +1,20 @@
+{
+  "extName": {
+    "message": "ChzzkStamp"
+  },
+  "extDescription": {
+    "message": "CHZZK (치지직) のライブ配信・VODアーカイブでワンクリックでタイムスタンプメモ作成や音声録音ができる拡張機能"
+  },
+  "actionTitle": {
+    "message": "ChzzkStamp"
+  },
+  "cmdStampNow": {
+    "message": "現在の再生/配信経過時間をタイムスタンプとして記録"
+  },
+  "cmdTogglePanel": {
+    "message": "ChzzkStamp メモパネルを開閉"
+  },
+  "cmdToggleRecord": {
+    "message": "配信/動画の音声録音を開始・停止してWAV保存"
+  }
+}

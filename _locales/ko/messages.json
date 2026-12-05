@@ -1,0 +1,20 @@
+{
+  "extName": {
+    "message": "ChzzkStamp"
+  },
+  "extDescription": {
+    "message": "치지직(CHZZK) 생방송 및 VOD 다시보기에서 원클릭 타임스탬프 메모와 음성 녹음을 지원하는 확장 프로그램"
+  },
+  "actionTitle": {
+    "message": "ChzzkStamp"
+  },
+  "cmdStampNow": {
+    "message": "현재 재생 시간 또는 생방송 경과 시간을 타임스탬프로 기록"
+  },
+  "cmdTogglePanel": {
+    "message": "ChzzkStamp 메모 패널 열기/닫기"
+  },
+  "cmdToggleRecord": {
+    "message": "방송/영상 음성 녹음 시작/중지 및 WAV 저장"
+  }
+}

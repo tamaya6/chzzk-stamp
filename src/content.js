@@ -1,0 +1,393 @@
+(function (root) {
+  'use strict';
+
+  const { Core, I18n, AudioUtils, Storage, Recorder, Bridge, Panel } = root.ChzzkStamp || {};
+  if (!Core || !I18n || !AudioUtils || !Storage || !Recorder || !Bridge || !Panel) {
+    return;
+  }
+
+  let bridge = null;
+  let panel = null;
+  let recorder = null;
+  let recTimer = null;
+  let recordingStartTimestamp = '';
+  let currentKey = null;
+  let currentPageInfo = Core.parseChzzkUrl(location.href);
+  let saveTimer = null;
+  let lastShortcutAt = 0;
+
+  function getCurrentMeta() {
+    const title = bridge.getTitle();
+    const liveId =
+      currentPageInfo.type === 'live' && bridge.liveDetail ? bridge.liveDetail.liveId : null;
+    return {
+      key: currentKey,
+      type: currentPageInfo.type,
+      channelId: currentPageInfo.channelId || null,
+      liveId,
+      videoNo: currentPageInfo.videoNo || null,
+      clipId: currentPageInfo.clipId || null,
+      title,
+      url: location.href
+    };
+  }
+
+  function isExtensionContextValid() {
+    try {
+      return typeof chrome !== 'undefined' && Boolean(chrome.runtime && chrome.runtime.id);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  async function persistCurrentMemo(textOverride) {
+    if (!currentKey || !isExtensionContextValid()) return;
+    const meta = getCurrentMeta();
+    const text = typeof textOverride === 'string' ? textOverride : panel.getText();
+    try {
+      await Storage.saveMemo({
+        ...meta,
+        text,
+        liveOffsetSeconds: panel.getLiveOffset(),
+        updatedAt: Date.now()
+      });
+      panel.setStatusKey('statusSaved', true);
+    } catch (err) {
+      if (err && String(err.message || err).includes('Extension context invalidated')) {
+        return;
+      }
+      console.error('[ChzzkStamp] saveMemo failed:', err);
+      panel.setStatusKey('statusSaveError', false);
+    }
+  }
+
+  async function saveSettingsSafe(partial) {
+    if (!isExtensionContextValid()) return;
+    try {
+      await Storage.saveSettings(partial);
+    } catch (err) {
+      if (err && String(err.message || err).includes('Extension context invalidated')) {
+        return;
+      }
+      console.error('[ChzzkStamp] saveSettings failed:', err);
+    }
+  }
+
+  function scheduleSave(text) {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => {
+      persistCurrentMemo(text);
+    }, 300);
+  }
+
+  async function loadMemoForCurrentPage(options) {
+    const opts = options || {};
+    const pageInfo = bridge.pageInfo;
+    currentPageInfo = pageInfo;
+
+    const liveId = pageInfo.type === 'live' && bridge.liveDetail ? bridge.liveDetail.liveId : null;
+    const targetKey = Core.buildStorageKey(pageInfo, liveId);
+    const prevKey = currentKey;
+    const prevText = opts.carryTextIfMigrating ? panel.getText() : '';
+
+    currentKey = targetKey;
+    panel.setPageMeta({
+      mode: pageInfo.type,
+      title: bridge.getTitle()
+    });
+
+    if (!targetKey) {
+      panel.setText('');
+      panel.setStatusKey('statusUnsupported', false);
+      return;
+    }
+
+    const existing = await Storage.getMemo(targetKey);
+    let nextText = existing ? existing.text || '' : '';
+
+    // Seamless migration when liveId becomes known after user already stamped on provisional key
+    if (
+      opts.carryTextIfMigrating &&
+      prevKey &&
+      prevKey !== targetKey &&
+      prevText.trim() !== '' &&
+      prevKey === Core.buildStorageKey(pageInfo, null)
+    ) {
+      if (!nextText.trim()) {
+        nextText = prevText;
+      } else if (nextText !== prevText && !nextText.includes(prevText)) {
+        nextText = `${nextText}\n${prevText}`;
+      }
+      await Storage.deleteMemo(prevKey);
+    }
+
+    panel.setText(nextText);
+    if (existing && Number.isFinite(existing.liveOffsetSeconds)) {
+      panel.setLiveOffset(existing.liveOffsetSeconds, false);
+    }
+    panel.setStatusKey('statusSaved', true);
+
+    if (opts.carryTextIfMigrating && nextText.trim() !== '') {
+      await persistCurrentMemo(nextText);
+    }
+  }
+
+  function triggerStamp(openPanel) {
+    const info = bridge.getCurrentTimeInfo(panel.getLiveOffset());
+    const ts = panel.insertTimestamp(info.seconds);
+    if (openPanel) {
+      panel.setOpen(true);
+    } else {
+      panel.showToast(I18n.t('toastStamped', { ts }));
+    }
+    clearTimeout(saveTimer);
+    persistCurrentMemo(panel.getText());
+    return ts;
+  }
+
+  function guardShortcut() {
+    const now = Date.now();
+    if (now - lastShortcutAt < 150) return false;
+    lastShortcutAt = now;
+    return true;
+  }
+
+  function downloadBlobLocally(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.style.display = 'none';
+    (document.body || document.documentElement).appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+  }
+
+  async function toggleRecording() {
+    if (!recorder) return { ok: false, error: 'Recorder unavailable' };
+
+    if (!recorder.isRecording()) {
+      const video = bridge.getVideoElement();
+      const res = recorder.start(video);
+      if (!res.ok) {
+        panel.setOpen(true);
+        panel.showToast(res.error);
+        return res;
+      }
+      const info = bridge.getCurrentTimeInfo(panel.getLiveOffset());
+      recordingStartTimestamp = Core.formatTimestamp(info.seconds, {
+        alwaysHours: panel.alwaysHours
+      });
+      panel.setOpen(true);
+      panel.setRecordingState(true, 0);
+      clearInterval(recTimer);
+      recTimer = setInterval(() => {
+        if (recorder && recorder.isRecording()) {
+          panel.setRecordingState(true, recorder.getElapsedMs());
+        }
+      }, 250);
+      panel.showToast(I18n.t('toastRecStarted'));
+      return { ok: true, recording: true };
+    }
+
+    clearInterval(recTimer);
+    recTimer = null;
+    panel.setRecordingState(false, 0);
+    panel.setStatusKey('statusConverting', false);
+
+    const stopped = await recorder.stop();
+    if (!stopped.ok) {
+      panel.setStatusKey('statusSaved', true);
+      panel.showToast(stopped.error || I18n.t('toastRecStopFailed'));
+      return stopped;
+    }
+
+    const filename = AudioUtils.buildRecordingFilename({
+      timestampStr: recordingStartTimestamp,
+      date: new Date(),
+      ext: stopped.ext
+    });
+    recordingStartTimestamp = '';
+
+    downloadBlobLocally(stopped.blob, filename);
+    panel.setRecordedAudio({
+      blob: stopped.blob,
+      filename,
+      isSilent: stopped.isSilent
+    });
+    panel.setStatusKey('statusSaved', true);
+
+    const aiSettings = panel.getAiSettings();
+    let copied = false;
+    if (aiSettings.autoCopyAiPrompt && aiSettings.aiPrompt) {
+      copied = await panel.copyTextWithFeedback(aiSettings.aiPrompt, null);
+    }
+
+    if (stopped.isSilent) {
+      panel.showToast(I18n.t('toastRecSilent'));
+    } else if (copied) {
+      panel.showToast(I18n.t('toastRecSavedAndPrompt'));
+    } else {
+      panel.showToast(I18n.t('toastSavedFile', { filename }));
+    }
+    return { ok: true, recording: false, filename, isSilent: stopped.isSilent };
+  }
+
+  async function init() {
+    if (root.__chzzkStampInitialized) return;
+    root.__chzzkStampInitialized = true;
+
+    const settings = await Storage.getSettings();
+    I18n.setLanguage(settings.language || 'auto');
+
+    bridge = new Bridge();
+    recorder = new Recorder();
+    panel = new Panel({
+      getTimeInfo: () => bridge.getCurrentTimeInfo(panel.getLiveOffset()),
+      onStamp: () => triggerStamp(true),
+      onToggleRecord: () => toggleRecording(),
+      onSeekTo: (sec) => bridge.seekTo(sec),
+      onSeekBy: (delta) => bridge.seekBy(delta),
+      onTextChange: (text) => scheduleSave(text),
+      onLiveOffsetChange: (offset) => {
+        saveSettingsSafe({ liveOffsetSeconds: offset });
+        scheduleSave(panel.getText());
+      },
+      onLanguageChange: () => {
+        bridge.updateButtonLabels();
+      },
+      onSettingsChange: (partial) => {
+        saveSettingsSafe(partial);
+      }
+    });
+
+    panel.applySettings(settings);
+
+    if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.onChanged) {
+      chrome.storage.onChanged.addListener((changes, areaName) => {
+        if (areaName !== 'local' || !changes[Storage.SETTINGS_KEY]) return;
+        const newVal = changes[Storage.SETTINGS_KEY].newValue;
+        if (newVal && newVal.language && newVal.language !== panel.languageSetting) {
+          panel.applyLanguage(newVal.language);
+          bridge.updateButtonLabels();
+        }
+      });
+    }
+
+    bridge.onUrlChange(async () => {
+      clearTimeout(saveTimer);
+      await loadMemoForCurrentPage({ carryTextIfMigrating: false });
+    });
+
+    bridge.onDetailUpdate(async ({ pageInfo }) => {
+      panel.setPageMeta({
+        mode: pageInfo.type,
+        title: bridge.getTitle()
+      });
+      if (pageInfo.type === 'live' && bridge.liveDetail && bridge.liveDetail.liveId) {
+        const expectedKey = Core.buildStorageKey(pageInfo, bridge.liveDetail.liveId);
+        if (expectedKey && expectedKey !== currentKey) {
+          await loadMemoForCurrentPage({ carryTextIfMigrating: true });
+        }
+      }
+    });
+
+    bridge.start({
+      onLeftClick: () => panel.toggleOpen(),
+      onRightClick: () => triggerStamp(false)
+    });
+
+    await loadMemoForCurrentPage({ carryTextIfMigrating: false });
+
+    // Global keyboard shortcut fallback (Alt+S / Alt+Shift+S / Alt+R)
+    window.addEventListener(
+      'keydown',
+      (e) => {
+        if (!e.altKey || e.ctrlKey || e.metaKey) return;
+        if (e.code === 'KeyS' || e.key === 's' || e.key === 'S') {
+          if (!guardShortcut()) return;
+          e.preventDefault();
+          e.stopPropagation();
+          if (e.shiftKey) {
+            panel.toggleOpen();
+          } else {
+            triggerStamp(true);
+          }
+          return;
+        }
+        if (!e.shiftKey && (e.code === 'KeyR' || e.key === 'r' || e.key === 'R')) {
+          if (!guardShortcut()) return;
+          e.preventDefault();
+          e.stopPropagation();
+          toggleRecording();
+        }
+      },
+      true
+    );
+
+    window.addEventListener('beforeunload', () => {
+      if (recorder && recorder.isRecording()) {
+        clearInterval(recTimer);
+        recTimer = null;
+        recorder.stop();
+      }
+      if (currentKey && isExtensionContextValid() && panel.getText().trim() !== '') {
+        persistCurrentMemo(panel.getText());
+      }
+    });
+
+    if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onMessage) {
+      chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+        if (!message || !message.type) return false;
+        if (message.type === 'STAMP_NOW') {
+          if (message.fromCommand && !guardShortcut()) {
+            sendResponse({ ok: true, skipped: true });
+            return false;
+          }
+          const ts = triggerStamp(true);
+          sendResponse({ ok: true, timestamp: ts });
+          return false;
+        }
+        if (message.type === 'TOGGLE_PANEL') {
+          if (message.fromCommand && !guardShortcut()) {
+            sendResponse({ ok: true, skipped: true });
+            return false;
+          }
+          panel.toggleOpen();
+          sendResponse({ ok: true, isOpen: panel.isOpen });
+          return false;
+        }
+        if (message.type === 'TOGGLE_RECORD') {
+          if (message.fromCommand && !guardShortcut()) {
+            sendResponse({ ok: true, skipped: true });
+            return false;
+          }
+          toggleRecording().then(sendResponse);
+          return true;
+        }
+        if (message.type === 'GET_PAGE_STATUS') {
+          const info = bridge.getCurrentTimeInfo(panel.getLiveOffset());
+          sendResponse({
+            ok: true,
+            mode: currentPageInfo.type,
+            title: bridge.getTitle(),
+            isOpen: panel.isOpen,
+            currentFormatted: Core.formatTimestamp(info.seconds, {
+              alwaysHours: panel.alwaysHours
+            }),
+            key: currentKey
+          });
+          return false;
+        }
+        return false;
+      });
+    }
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init, { once: true });
+  } else {
+    init();
+  }
+})(typeof window !== 'undefined' ? window : globalThis);

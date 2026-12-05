@@ -1,0 +1,29 @@
+# OS & Editor
+.DS_Store
+Thumbs.db
+Desktop.ini
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Dependencies & Build artifacts
+node_modules/
+npm-debug.log*
+*.log
+dist/
+build/
+release/
+
+# Chrome extension private keys & packages
+*.pem
+*.crx
+*.zip
+
+# Secrets & local recordings / backups
+.env
+.env.*
+*.wav
+*.webm
+*.mp3
+chzzk-stamp-backup-*.json

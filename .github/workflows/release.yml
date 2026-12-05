@@ -1,0 +1,47 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Run unit and security tests
+        run: node --test tests/core.test.js tests/audio-utils.test.js tests/i18n.test.js tests/security.test.js
+
+      - name: Package Chrome extension zip
+        run: |
+          ZIP_NAME="chzzk-stamp-${{ github.ref_name }}.zip"
+          zip -r "$ZIP_NAME" \
+            manifest.json \
+            background.js \
+            icons \
+            offscreen \
+            popup \
+            src \
+            _locales \
+            LICENSE \
+            README.md
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          ZIP_NAME="chzzk-stamp-${{ github.ref_name }}.zip"
+          gh release create "${{ github.ref_name }}" "$ZIP_NAME" \
+            --generate-notes \
+            --title "ChzzkStamp ${{ github.ref_name }}"

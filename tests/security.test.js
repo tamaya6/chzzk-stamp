@@ -1,0 +1,50 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const ROOT = path.join(__dirname, '..');
+
+function listAllJsFiles(dir) {
+  const out = [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (entry.name.startsWith('.')) continue;
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      out.push(...listAllJsFiles(full));
+    } else if (entry.name.endsWith('.js')) {
+      out.push(full);
+    }
+  }
+  return out;
+}
+
+test('extension scripts do not use eval or new Function', () => {
+  const files = listAllJsFiles(ROOT).filter((f) => !f.includes(`${path.sep}tests${path.sep}`));
+  assert.ok(files.length > 0);
+  for (const file of files) {
+    const src = fs.readFileSync(file, 'utf8');
+    assert.equal(/\beval\s*\(/.test(src), false, `Unexpected eval( in ${file}`);
+    assert.equal(/\bnew\s+Function\s*\(/.test(src), false, `Unexpected new Function( in ${file}`);
+  }
+});
+
+test('background.js validates sender identity, removes DOWNLOAD_AUDIO, and validates inputs', () => {
+  const bg = fs.readFileSync(path.join(ROOT, 'background.js'), 'utf8');
+  assert.equal(bg.includes('DOWNLOAD_AUDIO'), false);
+  assert.ok(bg.includes('sender.id !== chrome.runtime.id'));
+  assert.ok(bg.includes('isExtensionPageSender(sender)'));
+  assert.ok(bg.includes('isValidChannelId'));
+  assert.ok(bg.includes('isValidVideoNo'));
+  assert.ok(bg.includes('isSafeAudioDataUrl'));
+  assert.ok(bg.includes('isSafeAudioFilename'));
+  assert.ok(bg.includes('AbortController'));
+});
+
+test('offscreen.js validates sender identity and caps recording buffer', () => {
+  const off = fs.readFileSync(path.join(ROOT, 'offscreen', 'offscreen.js'), 'utf8');
+  assert.ok(off.includes('sender.id !== chrome.runtime.id'));
+  assert.ok(off.includes('MAX_RECORDING_BYTES'));
+});

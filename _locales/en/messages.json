@@ -1,0 +1,20 @@
+{
+  "extName": {
+    "message": "ChzzkStamp"
+  },
+  "extDescription": {
+    "message": "One-click timestamp maker and audio clipper for CHZZK (치지직) live streams and VODs"
+  },
+  "actionTitle": {
+    "message": "ChzzkStamp"
+  },
+  "cmdStampNow": {
+    "message": "Stamp current playback or live elapsed time"
+  },
+  "cmdTogglePanel": {
+    "message": "Toggle ChzzkStamp memo panel"
+  },
+  "cmdToggleRecord": {
+    "message": "Start/stop audio recording and save as WAV"
+  }
+}
