@@ -32,16 +32,8 @@
     };
   }
 
-  function isExtensionContextValid() {
-    try {
-      return typeof chrome !== 'undefined' && Boolean(chrome.runtime && chrome.runtime.id);
-    } catch (_) {
-      return false;
-    }
-  }
-
   async function persistCurrentMemo(textOverride) {
-    if (!currentKey || !isExtensionContextValid()) return;
+    if (!currentKey || !Storage.isExtensionContextValid()) return;
     const meta = getCurrentMeta();
     const text = typeof textOverride === 'string' ? textOverride : panel.getText();
     try {
@@ -62,7 +54,7 @@
   }
 
   async function saveSettingsSafe(partial) {
-    if (!isExtensionContextValid()) return;
+    if (!Storage.isExtensionContextValid()) return;
     try {
       await Storage.saveSettings(partial);
     } catch (err) {
@@ -81,6 +73,7 @@
   }
 
   async function loadMemoForCurrentPage(options) {
+    if (!Storage.isExtensionContextValid()) return;
     const opts = options || {};
     const pageInfo = bridge.pageInfo;
     currentPageInfo = pageInfo;
@@ -266,6 +259,7 @@
 
     if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.onChanged) {
       chrome.storage.onChanged.addListener((changes, areaName) => {
+        if (!Storage.isExtensionContextValid()) return;
         if (areaName !== 'local' || !changes[Storage.SETTINGS_KEY]) return;
         const newVal = changes[Storage.SETTINGS_KEY].newValue;
         if (newVal && newVal.language && newVal.language !== panel.languageSetting) {
@@ -277,10 +271,12 @@
 
     bridge.onUrlChange(async () => {
       clearTimeout(saveTimer);
+      if (!Storage.isExtensionContextValid()) return;
       await loadMemoForCurrentPage({ carryTextIfMigrating: false });
     });
 
     bridge.onDetailUpdate(async ({ pageInfo }) => {
+      if (!Storage.isExtensionContextValid()) return;
       panel.setPageMeta({
         mode: pageInfo.type,
         title: bridge.getTitle()
@@ -332,7 +328,7 @@
         recTimer = null;
         recorder.stop();
       }
-      if (currentKey && isExtensionContextValid() && panel.getText().trim() !== '') {
+      if (currentKey && Storage.isExtensionContextValid() && panel.getText().trim() !== '') {
         persistCurrentMemo(panel.getText());
       }
     });

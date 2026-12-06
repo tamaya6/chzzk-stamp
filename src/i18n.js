@@ -18,7 +18,6 @@
 
   const MESSAGES = {
     ja: {
-      launcherTitle: 'ChzzkStamp を開く (Alt+Shift+S)',
       minTitle: '最小化 / 展開',
       closeTitle: '閉じる (Alt+Shift+S)',
       tabEdit: '編集',
@@ -121,7 +120,6 @@
       popupToastJsonSaved: 'JSONを保存しました'
     },
     en: {
-      launcherTitle: 'Open ChzzkStamp (Alt+Shift+S)',
       minTitle: 'Minimize / Expand',
       closeTitle: 'Close (Alt+Shift+S)',
       tabEdit: 'Edit',
@@ -224,7 +222,6 @@
       popupToastJsonSaved: 'Exported JSON'
     },
     ko: {
-      launcherTitle: 'ChzzkStamp 열기 (Alt+Shift+S)',
       minTitle: '최소화 / 펼치기',
       closeTitle: '닫기 (Alt+Shift+S)',
       tabEdit: '편집',

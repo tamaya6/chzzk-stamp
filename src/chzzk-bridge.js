@@ -3,6 +3,7 @@
 
   const Core = root.ChzzkStamp && root.ChzzkStamp.Core;
   const I18n = root.ChzzkStamp && root.ChzzkStamp.I18n;
+  const Storage = root.ChzzkStamp && root.ChzzkStamp.Storage;
 
   const CONTROL_BAR_SELECTORS = [
     '.pzp-pc__bottom-buttons-right',
@@ -70,12 +71,20 @@
       this._urlCheckTimer = setInterval(() => this._checkUrlChange(), 500);
       this._buttonEnsureTimer = setInterval(() => this.ensurePlayerButton(), 1500);
       this._liveRefreshTimer = setInterval(() => {
+        if (!this._isContextValid()) {
+          this.stop();
+          return;
+        }
         if (this.pageInfo.type === 'live') {
           this.refreshDetails({ force: true });
         }
       }, 60000);
 
       this._observer = new MutationObserver(() => {
+        if (!this._isContextValid()) {
+          this.stop();
+          return;
+        }
         if (this._bodyEnsureTimer) return;
         this._bodyEnsureTimer = setTimeout(() => {
           this._bodyEnsureTimer = null;
@@ -88,6 +97,35 @@
 
       this.ensurePlayerButton();
       this.refreshDetails({ force: true });
+    }
+
+    _isContextValid() {
+      if (typeof chrome === 'undefined') return true;
+      if (Storage && typeof Storage.isExtensionContextValid === 'function') {
+        return Storage.isExtensionContextValid();
+      }
+      try {
+        return !chrome.runtime || Boolean(chrome.runtime.id);
+      } catch (_) {
+        return false;
+      }
+    }
+
+    stop() {
+      this._started = false;
+      clearInterval(this._urlCheckTimer);
+      clearInterval(this._buttonEnsureTimer);
+      clearInterval(this._liveRefreshTimer);
+      clearTimeout(this._bodyEnsureTimer);
+      this._urlCheckTimer = null;
+      this._buttonEnsureTimer = null;
+      this._liveRefreshTimer = null;
+      this._bodyEnsureTimer = null;
+      if (this._observer) {
+        this._observer.disconnect();
+        this._observer = null;
+      }
+      this._detachVisibilityListeners();
     }
 
     onUrlChange(cb) {
@@ -120,6 +158,10 @@
     }
 
     _checkUrlChange() {
+      if (!this._isContextValid()) {
+        this.stop();
+        return;
+      }
       const nextUrl = location.href;
       if (nextUrl === this.currentUrl) return;
 
@@ -152,6 +194,10 @@
     }
 
     async refreshDetails(options) {
+      if (!this._isContextValid()) {
+        this.stop();
+        return null;
+      }
       const opts = options || {};
       const info = this.pageInfo;
 
@@ -511,6 +557,10 @@
     }
 
     ensurePlayerButton() {
+      if (!this._isContextValid()) {
+        this.stop();
+        return false;
+      }
       if (this.pageInfo.type === 'other') {
         const existing = document.querySelector('[data-chzzk-stamp-btn="true"]');
         if (existing) existing.remove();

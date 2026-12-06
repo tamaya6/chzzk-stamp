@@ -3,6 +3,7 @@
 
   const Core = root.ChzzkStamp && root.ChzzkStamp.Core;
   const I18n = root.ChzzkStamp && root.ChzzkStamp.I18n;
+  const Storage = root.ChzzkStamp && root.ChzzkStamp.Storage;
 
   function t(key, params) {
     return I18n ? I18n.t(key, params) : key;
@@ -15,32 +16,6 @@
     }
     * {
       box-sizing: border-box;
-    }
-    .cs-launcher {
-      position: fixed;
-      right: 20px;
-      bottom: 24px;
-      z-index: 2147483640;
-      width: 44px;
-      height: 44px;
-      border-radius: 50%;
-      border: 1px solid rgba(0, 255, 163, 0.45);
-      background: rgba(20, 21, 23, 0.92);
-      color: #00FFA3;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      cursor: pointer;
-      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
-      transition: transform 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
-    }
-    .cs-launcher:hover {
-      transform: scale(1.07);
-      background: #1c1e22;
-      box-shadow: 0 8px 24px rgba(0, 255, 163, 0.22);
-    }
-    .cs-launcher.hidden {
-      display: none;
     }
     .cs-toast {
       position: fixed;
@@ -542,7 +517,6 @@
       this.els = {};
 
       this.isOpen = false;
-      this.launcherEnabled = true;
       this.isMinimized = false;
       this.activeTab = 'edit';
       this.mode = 'other';
@@ -582,11 +556,6 @@
 
       const wrapper = document.createElement('div');
       wrapper.innerHTML = `
-        <button type="button" class="cs-launcher" title="ChzzkStamp を開く (Alt+Shift+S)" aria-label="ChzzkStamp を開く">
-          <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor">
-            <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
-          </svg>
-        </button>
         <div class="cs-toast"></div>
         <div class="cs-panel hidden">
           <div class="cs-header">
@@ -630,6 +599,7 @@
               <button type="button" class="cs-btn cs-offset-btn" data-delta="-1">-1s</button>
               <button type="button" class="cs-btn cs-offset-reset">0s</button>
               <button type="button" class="cs-btn cs-offset-btn" data-delta="1">+1s</button>
+              <button type="button" class="cs-btn cs-offset-btn" data-delta="5">+5s</button>
               <span class="cs-offset-badge">Offset: 0s</span>
             </div>
           </div>
@@ -709,7 +679,6 @@
 
       const q = (sel) => this.shadow.querySelector(sel);
       this.els = {
-        launcher: q('.cs-launcher'),
         toast: q('.cs-toast'),
         panel: q('.cs-panel'),
         header: q('.cs-header'),
@@ -782,7 +751,6 @@
     _bindEvents() {
       document.addEventListener('fullscreenchange', () => {
         this._mountToParent();
-        this._updateLauncherVisibility();
         this._applyLayout();
         requestAnimationFrame(() => this._applyLayout());
       });
@@ -820,10 +788,6 @@
       for (const evtName of ['keydown', 'keyup', 'keypress']) {
         this.els.panel.addEventListener(evtName, stopKey);
       }
-
-      this.els.launcher.addEventListener('click', () => {
-        this.setOpen(true);
-      });
 
       this.els.closeBtn.addEventListener('click', () => {
         this.setOpen(false);
@@ -1162,8 +1126,6 @@
         this.els.langSelect.value = I18n && I18n.normalizeLang(this.languageSetting) ? I18n.normalizeLang(this.languageSetting) : 'auto';
       }
 
-      this.els.launcher.title = t('launcherTitle');
-      this.els.launcher.setAttribute('aria-label', t('launcherTitle'));
       this.els.minBtn.title = t('minTitle');
       this.els.closeBtn.title = t('closeTitle');
       this.els.tabEdit.textContent = t('tabEdit');
@@ -1226,24 +1188,13 @@
       });
     }
 
-    _updateLauncherVisibility() {
-      if (!this.els.launcher) return;
-      const isFullscreen = Boolean(document.fullscreenElement);
-      this.els.launcher.classList.toggle('hidden', this.isOpen || isFullscreen || !this.launcherEnabled);
-    }
-
-    setLauncherEnabled(enabled) {
-      this.launcherEnabled = Boolean(enabled);
-      this._updateLauncherVisibility();
-    }
-
     setOpen(open, notify) {
       const shouldNotify = notify !== false;
       this.isOpen = Boolean(open);
       this.els.panel.classList.toggle('hidden', !this.isOpen);
-      this._updateLauncherVisibility();
       if (this.isOpen) {
         this._applyLayout();
+        this._updateClock();
       }
       if (this.isOpen && this.activeTab === 'edit') {
         setTimeout(() => {
@@ -1558,7 +1509,15 @@
 
     _startClockLoop() {
       clearInterval(this._clockTimer);
-      this._clockTimer = setInterval(() => this._updateClock(), 500);
+      this._clockTimer = setInterval(() => {
+        if (typeof chrome !== 'undefined' && Storage && !Storage.isExtensionContextValid()) {
+          clearInterval(this._clockTimer);
+          this._clockTimer = null;
+          return;
+        }
+        if (!this.isOpen) return;
+        this._updateClock();
+      }, 500);
     }
 
     _updateClock() {

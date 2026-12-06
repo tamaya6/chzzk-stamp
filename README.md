@@ -9,7 +9,7 @@ A Chrome extension (Manifest V3) for **CHZZK (치지직)** that makes it easy to
   - **Right-click**: Silently stamp the current time without opening the panel (shows a toast notification)
 - **Live stream elapsed time**: Automatically calculates live stream elapsed time from CHZZK API `live-detail` `openDate` (KST), with automatic DVR time-shift lag adjustment
 - **Lag offset & bulk shift**:
-  - Adjust live stream delay on the fly via the toolbar's `Lag Offset (-5s / -1s / 0s / +1s)`
+  - Adjust live stream delay on the fly via the toolbar's `Lag Offset (-5s / -1s / 0s / +1s / +5s)`
   - Shift all timestamps at once from the footer's `⏱ Shift All` popover (useful when transitioning from live to VOD)
 - **1-second fine-tuning & click-to-seek preview**:
   - Adjust the cursor line's timestamp by `Line -1s` / `Line +1s`
@@ -55,6 +55,11 @@ node --test tests/core.test.js tests/audio-utils.test.js tests/i18n.test.js test
 - This is an **unofficial** extension and is not affiliated with, endorsed by, or connected to NAVER or CHZZK.
 - Because it interacts with CHZZK's web player DOM and service endpoints, platform updates may affect functionality.
 - All rights to recorded audio belong to the respective streamers and copyright holders. Please use audio clips strictly for personal reference (such as song identification) and do not redistribute them.
+
+## Acknowledgements
+
+Special thanks to **SukoStamp**, a fantastic timestamp tool for YouTube. The features and workflow of ChzzkStamp were inspired by the great ideas introduced by SukoStamp, and independently implemented for CHZZK with a few adjustments.  
+Please note that this is an unofficial project and is not affiliated with SukoStamp.
 
 ## License
 

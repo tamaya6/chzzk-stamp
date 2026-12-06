@@ -17,8 +17,20 @@
     aiPrompt: ''
   };
 
+  function isExtensionContextValid() {
+    try {
+      return typeof chrome !== 'undefined' && Boolean(chrome.runtime && chrome.runtime.id);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function isContextInvalidatedError(err) {
+    return Boolean(err && String(err.message || err).includes('Extension context invalidated'));
+  }
+
   function getStorageArea() {
-    if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
+    if (isExtensionContextValid() && chrome.storage && chrome.storage.local) {
       return chrome.storage.local;
     }
     return null;
@@ -85,8 +97,13 @@
     if (!isSafeMemoKey(key)) return null;
     const area = getStorageArea();
     if (!area) return null;
-    const result = await area.get(key);
-    return result && result[key] ? result[key] : null;
+    try {
+      const result = await area.get(key);
+      return result && result[key] ? result[key] : null;
+    } catch (err) {
+      if (isContextInvalidatedError(err)) return null;
+      throw err;
+    }
   }
 
   /**
@@ -113,7 +130,11 @@
     };
     const area = getStorageArea();
     if (area) {
-      await area.set({ [payload.key]: payload });
+      try {
+        await area.set({ [payload.key]: payload });
+      } catch (err) {
+        if (!isContextInvalidatedError(err)) throw err;
+      }
     }
     return payload;
   }
@@ -127,7 +148,11 @@
     if (!isSafeMemoKey(key)) return;
     const area = getStorageArea();
     if (!area) return;
-    await area.remove(key);
+    try {
+      await area.remove(key);
+    } catch (err) {
+      if (!isContextInvalidatedError(err)) throw err;
+    }
   }
 
   /**
@@ -137,15 +162,20 @@
   async function listMemos() {
     const area = getStorageArea();
     if (!area) return [];
-    const all = await area.get(null);
-    const memos = [];
-    for (const [key, val] of Object.entries(all || {})) {
-      if (isSafeMemoKey(key) && val && typeof val === 'object') {
-        memos.push(val);
+    try {
+      const all = await area.get(null);
+      const memos = [];
+      for (const [key, val] of Object.entries(all || {})) {
+        if (isSafeMemoKey(key) && val && typeof val === 'object') {
+          memos.push(val);
+        }
       }
+      memos.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+      return memos;
+    } catch (err) {
+      if (isContextInvalidatedError(err)) return [];
+      throw err;
     }
-    memos.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
-    return memos;
   }
 
   /**
@@ -157,9 +187,16 @@
     if (!area) {
       return sanitizeSettings(null, DEFAULT_SETTINGS);
     }
-    const result = await area.get(SETTINGS_KEY);
-    const saved = (result && result[SETTINGS_KEY]) || null;
-    return sanitizeSettings(saved, DEFAULT_SETTINGS);
+    try {
+      const result = await area.get(SETTINGS_KEY);
+      const saved = (result && result[SETTINGS_KEY]) || null;
+      return sanitizeSettings(saved, DEFAULT_SETTINGS);
+    } catch (err) {
+      if (isContextInvalidatedError(err)) {
+        return sanitizeSettings(null, DEFAULT_SETTINGS);
+      }
+      throw err;
+    }
   }
 
   /**
@@ -172,7 +209,11 @@
     const next = sanitizeSettings(partial, current);
     const area = getStorageArea();
     if (area) {
-      await area.set({ [SETTINGS_KEY]: next });
+      try {
+        await area.set({ [SETTINGS_KEY]: next });
+      } catch (err) {
+        if (!isContextInvalidatedError(err)) throw err;
+      }
     }
     return next;
   }
@@ -182,6 +223,7 @@
     SETTINGS_KEY,
     MEMO_PREFIX,
     DEFAULT_SETTINGS,
+    isExtensionContextValid,
     isSafeMemoKey,
     getMemo,
     saveMemo,
