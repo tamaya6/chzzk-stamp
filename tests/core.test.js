@@ -262,3 +262,41 @@ test('matchShortcut identifies Alt+S, Alt+Shift+S, Alt+R and ignores others', ()
   assert.equal(Core.matchShortcut({ altKey: false, code: 'KeyS', key: 's' }), null);
   assert.equal(Core.matchShortcut({ altKey: true, code: 'KeyA', key: 'a' }), null);
 });
+
+test('prependHeader prepends header with blank line and prevents duplicates', () => {
+  assert.deepEqual(Core.prependHeader('0:00:00  ~~', '♫SETLIST♫'), {
+    text: '♫SETLIST♫\n\n0:00:00  ~~',
+    changed: true,
+    alreadyPresent: false
+  });
+
+  assert.deepEqual(Core.prependHeader('', '♫SETLIST♫'), {
+    text: '♫SETLIST♫\n\n',
+    changed: true,
+    alreadyPresent: false
+  });
+
+  assert.deepEqual(Core.prependHeader('\n\n0:01:00 Song', '  ♫SETLIST♫  '), {
+    text: '♫SETLIST♫\n\n0:01:00 Song',
+    changed: true,
+    alreadyPresent: false
+  });
+
+  assert.deepEqual(Core.prependHeader('0:00:00 A', '♫SETLIST♫\n2026-12-08'), {
+    text: '♫SETLIST♫\n2026-12-08\n\n0:00:00 A',
+    changed: true,
+    alreadyPresent: false
+  });
+
+  assert.deepEqual(Core.prependHeader('♫SETLIST♫\n\n0:00:00  ~~', '♫SETLIST♫'), {
+    text: '♫SETLIST♫\n\n0:00:00  ~~',
+    changed: false,
+    alreadyPresent: true
+  });
+
+  assert.deepEqual(Core.prependHeader('0:00:00  ~~', '   '), {
+    text: '0:00:00  ~~',
+    changed: false,
+    alreadyPresent: false
+  });
+});

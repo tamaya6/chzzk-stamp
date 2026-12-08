@@ -7,6 +7,9 @@
   const MAX_KEY_LENGTH = 200;
 
   const VALID_TIME_FORMATS = ['auto', 'h:mm:ss', 'hh:mm:ss'];
+  const SETLIST_SLOT_COUNT = 5;
+  const MAX_SETLIST_HEADER_LENGTH = 500;
+  const DEFAULT_SETLIST_HEADERS = ['♫SETLIST♫', '', '', '', ''];
 
   const DEFAULT_SETTINGS = {
     timeFormat: 'auto',
@@ -17,7 +20,9 @@
     liveOffsetSeconds: 0,
     language: 'auto',
     autoCopyAiPrompt: true,
-    aiPrompt: ''
+    aiPrompt: '',
+    setlistHeaders: DEFAULT_SETLIST_HEADERS.slice(),
+    activeSetlistIndex: 0
   };
 
   function isExtensionContextValid() {
@@ -59,6 +64,16 @@
     return url.startsWith('https://chzzk.naver.com/') ? url : '';
   }
 
+  function normalizeSetlistHeaders(arr, fallback) {
+    const baseArr = Array.isArray(fallback) ? fallback : DEFAULT_SETLIST_HEADERS;
+    const out = [];
+    for (let i = 0; i < SETLIST_SLOT_COUNT; i++) {
+      const val = arr && typeof arr[i] === 'string' ? arr[i] : baseArr[i];
+      out.push(typeof val === 'string' ? val.slice(0, MAX_SETLIST_HEADER_LENGTH) : '');
+    }
+    return out;
+  }
+
   function sanitizeSettings(raw, base) {
     const src = raw && typeof raw === 'object' ? raw : {};
     const out = {
@@ -70,7 +85,9 @@
       liveOffsetSeconds: base.liveOffsetSeconds,
       language: base.language,
       autoCopyAiPrompt: base.autoCopyAiPrompt,
-      aiPrompt: base.aiPrompt
+      aiPrompt: base.aiPrompt,
+      setlistHeaders: normalizeSetlistHeaders(base.setlistHeaders, DEFAULT_SETLIST_HEADERS),
+      activeSetlistIndex: base.activeSetlistIndex
     };
 
     if (typeof src.timeFormat === 'string' && VALID_TIME_FORMATS.includes(src.timeFormat)) {
@@ -85,6 +102,15 @@
     if (Number.isFinite(src.liveOffsetSeconds)) out.liveOffsetSeconds = Math.trunc(src.liveOffsetSeconds);
     if (typeof src.language === 'string' && src.language.length <= 16) out.language = src.language;
     if (typeof src.aiPrompt === 'string') out.aiPrompt = src.aiPrompt.slice(0, 2000);
+    if (Array.isArray(src.setlistHeaders)) {
+      out.setlistHeaders = normalizeSetlistHeaders(src.setlistHeaders, out.setlistHeaders);
+    }
+    if (Number.isFinite(src.activeSetlistIndex)) {
+      out.activeSetlistIndex = Math.max(
+        0,
+        Math.min(SETLIST_SLOT_COUNT - 1, Math.trunc(src.activeSetlistIndex))
+      );
+    }
 
     if (src.panelPos && typeof src.panelPos === 'object') {
       if (Number.isFinite(src.panelPos.right)) out.panelPos.right = src.panelPos.right;

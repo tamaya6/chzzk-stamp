@@ -297,6 +297,31 @@
   }
 
   /**
+   * Prepend a header (such as a setlist title) with a separating blank line at the top of memo text.
+   * Avoids duplicating the header if it is already at the top.
+   * @param {string} text
+   * @param {string} header
+   * @returns {{ text: string, changed: boolean, alreadyPresent: boolean }}
+   */
+  function prependHeader(text, header) {
+    const src = typeof text === 'string' ? text : '';
+    const h = typeof header === 'string' ? header.replace(/\r\n/g, '\n').trim() : '';
+    if (!h) {
+      return { text: src, changed: false, alreadyPresent: false };
+    }
+
+    const normalized = src.replace(/\r\n/g, '\n');
+    const body = normalized.replace(/^\n+/, '');
+    if (body === '') {
+      return { text: `${h}\n\n`, changed: true, alreadyPresent: false };
+    }
+    if (body === h || body.startsWith(`${h}\n`)) {
+      return { text: src, changed: false, alreadyPresent: true };
+    }
+    return { text: `${h}\n\n${body}`, changed: true, alreadyPresent: false };
+  }
+
+  /**
    * Parse memo text into structured lines for preview & click-to-seek.
    * @param {string} text
    * @returns {Array<{ lineIndex: number, raw: string, timestampStr: string|null, seconds: number|null, label: string }>}
@@ -428,6 +453,7 @@
     adjustLineTimestamp,
     shiftAllTimestamps,
     insertStampAtCursor,
+    prependHeader,
     parseMemoLines,
     buildStorageKey,
     clampPanelRect,

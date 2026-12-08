@@ -25,6 +25,8 @@
       this.autoCopyAiPrompt = true;
       this.languageSetting = 'auto';
       this.customAiPrompt = '';
+      this.setlistHeaders = ['♫SETLIST♫', '', '', '', ''];
+      this.activeSetlistIndex = 0;
       this.isRecording = false;
       this.recordingElapsedMs = 0;
       this.statusKey = 'statusSaved';
@@ -98,6 +100,13 @@
         shiftInput: q('.cs-shift-input'),
         shiftApply: q('.cs-shift-apply'),
         shiftCancel: q('.cs-shift-cancel'),
+        setlistPopover: q('.cs-setlist-popover'),
+        setlistLabel: q('.cs-setlist-label'),
+        setlistSlots: Array.from(this.shadow.querySelectorAll('.cs-slot-btn')),
+        setlistInput: q('.cs-setlist-input'),
+        setlistHint: q('.cs-setlist-hint'),
+        setlistInsert: q('.cs-setlist-insert'),
+        setlistClose: q('.cs-setlist-close'),
         settingsPopover: q('.cs-settings-popover'),
         langLabel: q('.cs-lang-label'),
         langSelect: q('.cs-lang-select'),
@@ -113,6 +122,7 @@
         shortcutsHint: q('.cs-shortcuts-hint'),
         settingsClose: q('.cs-settings-close'),
         copyBtn: q('.cs-copy-btn'),
+        setlistToggle: q('.cs-setlist-toggle'),
         shiftToggle: q('.cs-shift-toggle'),
         settingsToggle: q('.cs-settings-toggle'),
         clearBtn: q('.cs-clear-btn'),
@@ -247,7 +257,72 @@
 
       this.els.shiftToggle.addEventListener('click', () => {
         this.els.settingsPopover.classList.add('hidden');
+        this.els.setlistPopover.classList.add('hidden');
         this.els.shiftPopover.classList.toggle('hidden');
+      });
+
+      this.els.setlistToggle.addEventListener('click', () => {
+        this.els.shiftPopover.classList.add('hidden');
+        this.els.settingsPopover.classList.add('hidden');
+        const willOpen = this.els.setlistPopover.classList.contains('hidden');
+        this.els.setlistPopover.classList.toggle('hidden');
+        if (willOpen) {
+          this._renderSetlistSlots();
+          setTimeout(() => {
+            try {
+              this.els.setlistInput.focus();
+            } catch (_) {}
+          }, 20);
+        }
+      });
+
+      this.els.setlistClose.addEventListener('click', () => {
+        this.els.setlistPopover.classList.add('hidden');
+      });
+
+      for (const btn of this.els.setlistSlots) {
+        btn.addEventListener('click', () => {
+          const idx = Number(btn.dataset.slot);
+          if (!Number.isInteger(idx) || idx < 0 || idx >= this.setlistHeaders.length) return;
+          this.activeSetlistIndex = idx;
+          this._renderSetlistSlots();
+          if (this.handlers.onSettingsChange) {
+            this.handlers.onSettingsChange({ activeSetlistIndex: idx });
+          }
+        });
+      }
+
+      this.els.setlistInput.addEventListener('input', () => {
+        this.setlistHeaders[this.activeSetlistIndex] = this.els.setlistInput.value;
+        this._updateSetlistSlotButtons();
+        if (this.handlers.onSettingsChange) {
+          this.handlers.onSettingsChange({ setlistHeaders: this.setlistHeaders.slice() });
+        }
+      });
+
+      this.els.setlistInsert.addEventListener('click', () => {
+        const header = this.els.setlistInput.value;
+        if (!header || !header.trim()) {
+          this.showToast(t('toastSetlistEmpty'));
+          this.els.setlistInput.focus();
+          return;
+        }
+        const res = Core.prependHeader(this.els.textarea.value, header);
+        if (res.alreadyPresent) {
+          this.showToast(t('toastSetlistAlreadyAdded'));
+          return;
+        }
+        if (res.changed) {
+          this.els.textarea.value = res.text;
+          if (this.activeTab === 'preview') {
+            this.renderPreview();
+          }
+          if (this.handlers.onTextChange) {
+            this.handlers.onTextChange(res.text);
+          }
+          this.els.setlistPopover.classList.add('hidden');
+          this.showToast(t('toastSetlistInserted'));
+        }
       });
 
       this.els.shiftCancel.addEventListener('click', () => {
@@ -277,6 +352,7 @@
 
       this.els.settingsToggle.addEventListener('click', () => {
         this.els.shiftPopover.classList.add('hidden');
+        this.els.setlistPopover.classList.add('hidden');
         this.els.settingsPopover.classList.toggle('hidden');
       });
 
@@ -491,6 +567,15 @@
       if (Number.isFinite(settings.liveOffsetSeconds)) {
         this.setLiveOffset(settings.liveOffsetSeconds, false);
       }
+      if (Array.isArray(settings.setlistHeaders)) {
+        this.setlistHeaders = Array.from({ length: 5 }, (_, i) =>
+          typeof settings.setlistHeaders[i] === 'string' ? settings.setlistHeaders[i] : ''
+        );
+      }
+      if (Number.isFinite(settings.activeSetlistIndex)) {
+        this.activeSetlistIndex = Math.max(0, Math.min(4, Math.trunc(settings.activeSetlistIndex)));
+      }
+      this._renderSetlistSlots();
       this._applyLayout();
       this.applyLanguage(this.languageSetting);
       if (typeof settings.panelOpen === 'boolean') {
@@ -547,6 +632,12 @@
       this.els.settingsClose.textContent = t('closeBtn');
 
       this.els.copyBtn.textContent = t('copyAllBtn');
+      this.els.setlistToggle.textContent = t('setlistToggleBtn');
+      this.els.setlistLabel.textContent = t('setlistLabel');
+      this.els.setlistInput.placeholder = t('setlistPlaceholder');
+      this.els.setlistHint.textContent = t('setlistHint');
+      this.els.setlistInsert.textContent = t('setlistInsertBtn');
+      this.els.setlistClose.textContent = t('closeBtn');
       this.els.shiftToggle.textContent = t('shiftToggleBtn');
       this.els.settingsToggle.textContent = t('settingsToggleBtn');
       this.els.clearBtn.textContent = this.clearArmed ? t('clearConfirmBtn') : t('clearBtn');
@@ -563,6 +654,24 @@
         return this.customAiPrompt;
       }
       return I18n ? I18n.getDefaultAiPrompt() : '';
+    }
+
+    _updateSetlistSlotButtons() {
+      for (const btn of this.els.setlistSlots) {
+        const idx = Number(btn.dataset.slot);
+        const val = this.setlistHeaders[idx] || '';
+        const trimmed = val.trim();
+        btn.classList.toggle('active', idx === this.activeSetlistIndex);
+        btn.classList.toggle('has-text', trimmed !== '');
+        btn.title = trimmed ? trimmed.split('\n')[0] : '';
+      }
+    }
+
+    _renderSetlistSlots() {
+      this._updateSetlistSlotButtons();
+      if (this.els.setlistInput) {
+        this.els.setlistInput.value = this.setlistHeaders[this.activeSetlistIndex] || '';
+      }
     }
 
     _updateOffsetBadge() {

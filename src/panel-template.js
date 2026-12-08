@@ -206,6 +206,7 @@
       align-items: center;
       gap: 4px;
       flex-shrink: 0;
+      white-space: nowrap;
     }
     .cs-btn-primary:hover {
       background: #2bffb4;
@@ -449,6 +450,33 @@
     .cs-popover.hidden {
       display: none;
     }
+    .cs-setlist-slots {
+      display: flex;
+      gap: 4px;
+    }
+    .cs-slot-btn {
+      flex: 1;
+      background: #141517;
+      color: #868e96;
+      border: 1px solid #343942;
+      border-radius: 4px;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 3px 0;
+      cursor: pointer;
+      text-align: center;
+    }
+    .cs-slot-btn.has-text {
+      color: #dee2e6;
+    }
+    .cs-slot-btn.active {
+      background: rgba(0, 255, 163, 0.14);
+      border-color: #00FFA3;
+      color: #00FFA3;
+    }
+    .cs-slot-btn:hover {
+      border-color: #5c636a;
+    }
     .cs-popover-row {
       display: flex;
       align-items: center;
@@ -588,6 +616,25 @@
           </div>
         </div>
 
+        <div class="cs-popover cs-setlist-popover hidden">
+          <span class="cs-setlist-label" style="font-size:11px;color:#adb5bd;"></span>
+          <div class="cs-setlist-slots">
+            <button type="button" class="cs-slot-btn" data-slot="0">1</button>
+            <button type="button" class="cs-slot-btn" data-slot="1">2</button>
+            <button type="button" class="cs-slot-btn" data-slot="2">3</button>
+            <button type="button" class="cs-slot-btn" data-slot="3">4</button>
+            <button type="button" class="cs-slot-btn" data-slot="4">5</button>
+          </div>
+          <textarea class="cs-input-prompt cs-setlist-input" maxlength="500"></textarea>
+          <div class="cs-popover-row">
+            <span class="cs-setlist-hint" style="font-size:11px;color:#868e96;"></span>
+            <div style="display:flex;gap:4px;flex-shrink:0;">
+              <button type="button" class="cs-btn-primary cs-setlist-insert" style="padding:4px 10px;font-size:11px;"></button>
+              <button type="button" class="cs-btn cs-setlist-close"></button>
+            </div>
+          </div>
+        </div>
+
         <div class="cs-popover cs-settings-popover hidden">
           <div class="cs-popover-row">
             <span class="cs-lang-label" style="font-size:11px;color:#adb5bd;"></span>
@@ -624,6 +671,7 @@
       <div class="cs-footer">
         <div class="cs-footer-actions">
           <button type="button" class="cs-btn cs-copy-btn"></button>
+          <button type="button" class="cs-btn cs-setlist-toggle"></button>
           <button type="button" class="cs-btn cs-shift-toggle"></button>
           <button type="button" class="cs-btn cs-settings-toggle"></button>
           <button type="button" class="cs-btn danger cs-clear-btn"></button>
