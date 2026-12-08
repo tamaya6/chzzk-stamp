@@ -21,7 +21,7 @@
       this.isMinimized = false;
       this.activeTab = 'edit';
       this.mode = 'other';
-      this.alwaysHours = false;
+      this.timeFormat = 'auto';
       this.autoCopyAiPrompt = true;
       this.languageSetting = 'auto';
       this.customAiPrompt = '';
@@ -101,8 +101,11 @@
         settingsPopover: q('.cs-settings-popover'),
         langLabel: q('.cs-lang-label'),
         langSelect: q('.cs-lang-select'),
-        alwaysHoursChk: q('.cs-always-hours-chk'),
-        alwaysHoursLabel: q('.cs-always-hours-label'),
+        timeFormatLabel: q('.cs-time-format-label'),
+        timeFormatSelect: q('.cs-time-format-select'),
+        timeFormatOptAuto: q('.cs-tf-opt-auto'),
+        timeFormatOptHMS: q('.cs-tf-opt-hms'),
+        timeFormatOptHHMMSS: q('.cs-tf-opt-hhmmss'),
         autoCopyPromptChk: q('.cs-autocopy-prompt-chk'),
         autoCopyPromptLabel: q('.cs-autocopy-prompt-label'),
         aiPromptLabel: q('.cs-ai-prompt-label'),
@@ -257,9 +260,11 @@
           this.els.shiftPopover.classList.add('hidden');
           return;
         }
-        const res = Core.shiftAllTimestamps(this.els.textarea.value, delta, {
-          alwaysHours: this.alwaysHours
-        });
+        const res = Core.shiftAllTimestamps(
+          this.els.textarea.value,
+          delta,
+          this.getFormatOptions()
+        );
         this.els.textarea.value = res.text;
         this.renderPreview();
         if (this.handlers.onTextChange) {
@@ -290,10 +295,13 @@
         }
       });
 
-      this.els.alwaysHoursChk.addEventListener('change', () => {
-        this.alwaysHours = this.els.alwaysHoursChk.checked;
+      this.els.timeFormatSelect.addEventListener('change', () => {
+        this.timeFormat = Core.normalizeTimeFormat(this.els.timeFormatSelect.value);
         if (this.handlers.onSettingsChange) {
-          this.handlers.onSettingsChange({ alwaysHours: this.alwaysHours });
+          this.handlers.onSettingsChange({
+            timeFormat: this.timeFormat,
+            alwaysHours: this.timeFormat === 'hh:mm:ss'
+          });
         }
         this._updateClock();
       });
@@ -465,8 +473,8 @@
     applySettings(settings) {
       if (!settings) return;
       this.languageSetting = settings.language || 'auto';
-      this.alwaysHours = Boolean(settings.alwaysHours);
-      this.els.alwaysHoursChk.checked = this.alwaysHours;
+      this.timeFormat = Core.normalizeTimeFormat(settings.timeFormat, settings.alwaysHours);
+      this.els.timeFormatSelect.value = this.timeFormat;
       if (typeof settings.autoCopyAiPrompt === 'boolean') {
         this.autoCopyAiPrompt = settings.autoCopyAiPrompt;
       }
@@ -528,7 +536,10 @@
       this.els.shiftCancel.textContent = t('closeBtn');
 
       this.els.langLabel.textContent = t('languageLabel');
-      this.els.alwaysHoursLabel.textContent = t('alwaysHoursLabel');
+      this.els.timeFormatLabel.textContent = t('timeFormatLabel');
+      this.els.timeFormatOptAuto.textContent = t('timeFormatAuto');
+      this.els.timeFormatOptHMS.textContent = t('timeFormatHMS');
+      this.els.timeFormatOptHHMMSS.textContent = t('timeFormatHHMMSS');
       this.els.autoCopyPromptLabel.textContent = t('autoCopyPromptLabel');
       this.els.aiPromptLabel.textContent = t('aiPromptLabel');
       this.els.aiPromptInput.value = this.getEffectiveAiPrompt();
@@ -633,6 +644,10 @@
       }
     }
 
+    getFormatOptions() {
+      return { timeFormat: this.timeFormat };
+    }
+
     getLiveOffset() {
       return this.liveOffsetSeconds;
     }
@@ -649,7 +664,7 @@
     }
 
     insertTimestamp(seconds) {
-      const ts = Core.formatTimestamp(seconds, { alwaysHours: this.alwaysHours });
+      const ts = Core.formatTimestamp(seconds, this.getFormatOptions());
       const ta = this.els.textarea;
       const cursor = typeof ta.selectionStart === 'number' ? ta.selectionStart : ta.value.length;
       const res = Core.insertStampAtCursor(ta.value, cursor, ts, { suffix: ' ' });
@@ -672,9 +687,12 @@
     _adjustCursorLine(deltaSeconds) {
       const ta = this.els.textarea;
       const cursor = typeof ta.selectionStart === 'number' ? ta.selectionStart : 0;
-      const res = Core.adjustLineTimestamp(ta.value, cursor, deltaSeconds, {
-        alwaysHours: this.alwaysHours
-      });
+      const res = Core.adjustLineTimestamp(
+        ta.value,
+        cursor,
+        deltaSeconds,
+        this.getFormatOptions()
+      );
       if (!res.changed) {
         this.showToast(t('toastLineNoTimestamp'));
         return;
@@ -693,9 +711,12 @@
     _adjustSpecificLine(lineIndex, deltaSeconds) {
       const lines = this.els.textarea.value.split('\n');
       if (lineIndex < 0 || lineIndex >= lines.length) return;
-      const res = Core.adjustLineTimestamp(lines[lineIndex], 0, deltaSeconds, {
-        alwaysHours: this.alwaysHours
-      });
+      const res = Core.adjustLineTimestamp(
+        lines[lineIndex],
+        0,
+        deltaSeconds,
+        this.getFormatOptions()
+      );
       if (!res.changed) return;
       lines[lineIndex] = res.text;
       const nextText = lines.join('\n');
@@ -898,9 +919,7 @@
       if (!this.handlers.getTimeInfo) return;
       const info = this.handlers.getTimeInfo();
       if (!info) return;
-      this.els.clock.textContent = Core.formatTimestamp(info.seconds, {
-        alwaysHours: this.alwaysHours
-      });
+      this.els.clock.textContent = Core.formatTimestamp(info.seconds, this.getFormatOptions());
       const sourceLabels = {
         api: 'API',
         'api-dvr': 'DVR',

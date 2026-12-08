@@ -6,7 +6,10 @@
   const MEMO_PREFIX = 'memo:';
   const MAX_KEY_LENGTH = 200;
 
+  const VALID_TIME_FORMATS = ['auto', 'h:mm:ss', 'hh:mm:ss'];
+
   const DEFAULT_SETTINGS = {
+    timeFormat: 'auto',
     alwaysHours: false,
     panelPos: { right: 24, bottom: 80 },
     panelSize: { width: 340, height: 420 },
@@ -59,6 +62,7 @@
   function sanitizeSettings(raw, base) {
     const src = raw && typeof raw === 'object' ? raw : {};
     const out = {
+      timeFormat: base.timeFormat,
       alwaysHours: base.alwaysHours,
       panelPos: { ...base.panelPos },
       panelSize: { ...base.panelSize },
@@ -69,7 +73,13 @@
       aiPrompt: base.aiPrompt
     };
 
-    if (typeof src.alwaysHours === 'boolean') out.alwaysHours = src.alwaysHours;
+    if (typeof src.timeFormat === 'string' && VALID_TIME_FORMATS.includes(src.timeFormat)) {
+      out.timeFormat = src.timeFormat;
+      out.alwaysHours = src.timeFormat === 'hh:mm:ss';
+    } else if (typeof src.alwaysHours === 'boolean') {
+      out.alwaysHours = src.alwaysHours;
+      out.timeFormat = src.alwaysHours ? 'hh:mm:ss' : 'auto';
+    }
     if (typeof src.panelOpen === 'boolean') out.panelOpen = src.panelOpen;
     if (typeof src.autoCopyAiPrompt === 'boolean') out.autoCopyAiPrompt = src.autoCopyAiPrompt;
     if (Number.isFinite(src.liveOffsetSeconds)) out.liveOffsetSeconds = Math.trunc(src.liveOffsetSeconds);

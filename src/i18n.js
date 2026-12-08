@@ -11,10 +11,16 @@
   };
 
   const DEFAULT_AI_PROMPTS = {
-    ja: 'この音声で流れている曲名とアーティスト名を教えてください。確信度が低い場合は候補をいくつか挙げてください。',
-    en: 'Please identify the song title and artist playing in this audio clip. If you are not sure, please list a few likely candidates.',
-    ko: '이 오디오에서 재생 중인 곡 제목과 아티스트를 알려주세요. 확실하지 않다면 가능성이 높은 후보를 몇 가지 알려주세요.'
+    ja: 'この音声で流れている曲名とアーティスト名を、歌詞などからWeb検索して調べて教えてください。確信度が低い場合は候補をいくつか挙げてください。',
+    en: 'Please search the web (for example using the lyrics) to identify the song title and artist playing in this audio clip. If you are not sure, please list a few likely candidates.',
+    ko: '이 오디오에서 재생 중인 곡 제목과 아티스트를 가사 등을 바탕으로 웹 검색해서 찾아 알려주세요. 확실하지 않다면 가능성이 높은 후보를 몇 가지 알려주세요.'
   };
+
+  const LEGACY_DEFAULT_AI_PROMPTS = [
+    'この音声で流れている曲名とアーティスト名を教えてください。確信度が低い場合は候補をいくつか挙げてください。',
+    'Please identify the song title and artist playing in this audio clip. If you are not sure, please list a few likely candidates.',
+    '이 오디오에서 재생 중인 곡 제목과 아티스트를 알려주세요. 확실하지 않다면 가능성이 높은 후보를 몇 가지 알려주세요.'
+  ];
 
   const MESSAGES = {
     ja: {
@@ -45,7 +51,10 @@
       shiftHint: 'ライブ→VOD移行時のズレ補正に便利',
       applyBtn: '適用',
       closeBtn: '閉じる',
-      alwaysHoursLabel: '常に HH:MM:SS 形式で出力する',
+      timeFormatLabel: 'タイムフォーマット:',
+      timeFormatAuto: '自動 (MM:SS / H:MM:SS)',
+      timeFormatHMS: 'H:MM:SS (0:05:30)',
+      timeFormatHHMMSS: 'HH:MM:SS (00:05:30)',
       autoCopyPromptLabel: '録音停止時にAI質問プロンプトを自動コピー',
       aiPromptLabel: 'AI質問プロンプト:',
       languageLabel: '表示言語 / Language:',
@@ -147,7 +156,10 @@
       shiftHint: 'Useful for live-to-VOD offset adjustment',
       applyBtn: 'Apply',
       closeBtn: 'Close',
-      alwaysHoursLabel: 'Always format as HH:MM:SS',
+      timeFormatLabel: 'Time Format:',
+      timeFormatAuto: 'Auto (MM:SS / H:MM:SS)',
+      timeFormatHMS: 'H:MM:SS (0:05:30)',
+      timeFormatHHMMSS: 'HH:MM:SS (00:05:30)',
       autoCopyPromptLabel: 'Auto-copy AI prompt when recording stops',
       aiPromptLabel: 'AI Question Prompt:',
       languageLabel: 'Language:',
@@ -249,7 +261,10 @@
       shiftHint: '생방송→다시보기 전환 시 오차 보정에 유용',
       applyBtn: '적용',
       closeBtn: '닫기',
-      alwaysHoursLabel: '항상 HH:MM:SS 형식으로 출력',
+      timeFormatLabel: '시간 형식:',
+      timeFormatAuto: '자동 (MM:SS / H:MM:SS)',
+      timeFormatHMS: 'H:MM:SS (0:05:30)',
+      timeFormatHHMMSS: 'HH:MM:SS (00:05:30)',
       autoCopyPromptLabel: '녹음 중지 시 AI 질문 프롬프트 자동 복사',
       aiPromptLabel: 'AI 질문 프롬프트:',
       languageLabel: '표시 언어 / Language:',
@@ -430,7 +445,10 @@
   function isDefaultAiPrompt(text) {
     if (!text || typeof text !== 'string' || text.trim() === '') return true;
     const trimmed = text.trim();
-    return Object.values(DEFAULT_AI_PROMPTS).some((p) => p === trimmed);
+    return (
+      Object.values(DEFAULT_AI_PROMPTS).some((p) => p === trimmed) ||
+      LEGACY_DEFAULT_AI_PROMPTS.some((p) => p === trimmed)
+    );
   }
 
   const I18n = {

@@ -49,9 +49,22 @@
   }
 
   /**
-   * Format seconds into MM:SS or H:MM:SS (or HH:MM:SS when alwaysHours is true).
+   * Normalize a time format option ('auto' | 'h:mm:ss' | 'hh:mm:ss') with alwaysHours fallback.
+   * @param {string} [value]
+   * @param {boolean} [alwaysHoursFallback]
+   * @returns {'auto'|'h:mm:ss'|'hh:mm:ss'}
+   */
+  function normalizeTimeFormat(value, alwaysHoursFallback) {
+    if (value === 'auto' || value === 'h:mm:ss' || value === 'hh:mm:ss') {
+      return value;
+    }
+    return alwaysHoursFallback ? 'hh:mm:ss' : 'auto';
+  }
+
+  /**
+   * Format seconds into MM:SS, H:MM:SS, or HH:MM:SS according to timeFormat/alwaysHours.
    * @param {number} totalSeconds
-   * @param {{ alwaysHours?: boolean }} [options]
+   * @param {{ timeFormat?: 'auto'|'h:mm:ss'|'hh:mm:ss', alwaysHours?: boolean }} [options]
    * @returns {string}
    */
   function formatTimestamp(totalSeconds, options) {
@@ -64,11 +77,12 @@
     const seconds = clamped % 60;
 
     const pad2 = (n) => String(n).padStart(2, '0');
+    const fmt = normalizeTimeFormat(opts.timeFormat, opts.alwaysHours);
 
-    if (opts.alwaysHours) {
+    if (fmt === 'hh:mm:ss') {
       return `${pad2(hours)}:${pad2(minutes)}:${pad2(seconds)}`;
     }
-    if (hours > 0) {
+    if (fmt === 'h:mm:ss' || hours > 0) {
       return `${hours}:${pad2(minutes)}:${pad2(seconds)}`;
     }
     return `${pad2(minutes)}:${pad2(seconds)}`;
@@ -173,7 +187,7 @@
    * @param {string} text
    * @param {number} cursorPos
    * @param {number} deltaSeconds
-   * @param {{ alwaysHours?: boolean }} [formatOptions]
+   * @param {{ timeFormat?: 'auto'|'h:mm:ss'|'hh:mm:ss', alwaysHours?: boolean }} [formatOptions]
    * @returns {{ text: string, cursorPos: number, changed: boolean }}
    */
   function adjustLineTimestamp(text, cursorPos, deltaSeconds, formatOptions) {
@@ -223,7 +237,7 @@
    * Shift all leading-line timestamps in the memo text by deltaSeconds.
    * @param {string} text
    * @param {number} deltaSeconds
-   * @param {{ alwaysHours?: boolean }} [formatOptions]
+   * @param {{ timeFormat?: 'auto'|'h:mm:ss'|'hh:mm:ss', alwaysHours?: boolean }} [formatOptions]
    * @returns {{ text: string, count: number }}
    */
   function shiftAllTimestamps(text, deltaSeconds, formatOptions) {
@@ -405,6 +419,7 @@
   const Core = {
     isSafeChzzkUrl,
     parseChzzkUrl,
+    normalizeTimeFormat,
     formatTimestamp,
     parseTimestampToSeconds,
     parseKstDate,

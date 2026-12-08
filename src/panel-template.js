@@ -598,10 +598,14 @@
               <option value="ko">한국어</option>
             </select>
           </div>
-          <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
-            <input type="checkbox" class="cs-always-hours-chk" />
-            <span class="cs-always-hours-label"></span>
-          </label>
+          <div class="cs-popover-row">
+            <span class="cs-time-format-label" style="font-size:11px;color:#adb5bd;"></span>
+            <select class="cs-select-lang cs-time-format-select">
+              <option value="auto" class="cs-tf-opt-auto"></option>
+              <option value="h:mm:ss" class="cs-tf-opt-hms"></option>
+              <option value="hh:mm:ss" class="cs-tf-opt-hhmmss"></option>
+            </select>
+          </div>
           <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
             <input type="checkbox" class="cs-autocopy-prompt-chk" />
             <span class="cs-autocopy-prompt-label"></span>

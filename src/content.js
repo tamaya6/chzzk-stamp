@@ -163,9 +163,7 @@
         return res;
       }
       const info = bridge.getCurrentTimeInfo(panel.getLiveOffset());
-      recordingStartTimestamp = Core.formatTimestamp(info.seconds, {
-        alwaysHours: panel.alwaysHours
-      });
+      recordingStartTimestamp = Core.formatTimestamp(info.seconds, panel.getFormatOptions());
       panel.setOpen(true);
       panel.setRecordingState(true, 0);
       clearInterval(recTimer);
@@ -358,9 +356,7 @@
             mode: currentPageInfo.type,
             title: bridge.getTitle(),
             isOpen: panel.isOpen,
-            currentFormatted: Core.formatTimestamp(info.seconds, {
-              alwaysHours: panel.alwaysHours
-            }),
+            currentFormatted: Core.formatTimestamp(info.seconds, panel.getFormatOptions()),
             key: currentKey
           });
           return false;

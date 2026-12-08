@@ -27,11 +27,22 @@ test('parseChzzkUrl identifies live, vod, clip, query params, and non-target URL
   );
 });
 
-test('formatTimestamp formats MM:SS, H:MM:SS, alwaysHours, and clamps negatives', () => {
+test('formatTimestamp and normalizeTimeFormat handle auto, h:mm:ss, hh:mm:ss, alwaysHours, and clamping', () => {
+  assert.equal(Core.normalizeTimeFormat('auto'), 'auto');
+  assert.equal(Core.normalizeTimeFormat('h:mm:ss'), 'h:mm:ss');
+  assert.equal(Core.normalizeTimeFormat('hh:mm:ss'), 'hh:mm:ss');
+  assert.equal(Core.normalizeTimeFormat(undefined, true), 'hh:mm:ss');
+  assert.equal(Core.normalizeTimeFormat(undefined, false), 'auto');
+
   assert.equal(Core.formatTimestamp(0), '00:00');
   assert.equal(Core.formatTimestamp(59), '00:59');
   assert.equal(Core.formatTimestamp(60), '01:00');
   assert.equal(Core.formatTimestamp(3661), '1:01:01');
+  assert.equal(Core.formatTimestamp(0, { timeFormat: 'h:mm:ss' }), '0:00:00');
+  assert.equal(Core.formatTimestamp(59, { timeFormat: 'h:mm:ss' }), '0:00:59');
+  assert.equal(Core.formatTimestamp(3661, { timeFormat: 'h:mm:ss' }), '1:01:01');
+  assert.equal(Core.formatTimestamp(36000, { timeFormat: 'h:mm:ss' }), '10:00:00');
+  assert.equal(Core.formatTimestamp(59, { timeFormat: 'hh:mm:ss' }), '00:00:59');
   assert.equal(Core.formatTimestamp(59, { alwaysHours: true }), '00:00:59');
   assert.equal(Core.formatTimestamp(3661, { alwaysHours: true }), '01:01:01');
   assert.equal(Core.formatTimestamp(-15), '00:00');
@@ -111,6 +122,10 @@ test('adjustLineTimestamp adjusts cursor line timestamp with carry and 0s floor'
 
   const r4 = Core.adjustLineTimestamp('ただのメモ行', 2, 1);
   assert.deepEqual(r4, { text: 'ただのメモ行', cursorPos: 2, changed: false });
+
+  const r5 = Core.adjustLineTimestamp('00:59 曲開始', 3, 1, { timeFormat: 'h:mm:ss' });
+  assert.equal(r5.text, '0:01:00 曲開始');
+  assert.equal(r5.changed, true);
 });
 
 test('shiftAllTimestamps shifts all timestamp lines and keeps non-timestamp lines intact', () => {
@@ -118,6 +133,10 @@ test('shiftAllTimestamps shifts all timestamp lines and keeps non-timestamp line
   const resPlus = Core.shiftAllTimestamps(input, 5);
   assert.equal(resPlus.count, 2);
   assert.equal(resPlus.text, 'タイトル\n00:15 挨拶\n01:05 歌枠\nメモのみ');
+
+  const resHMS = Core.shiftAllTimestamps(input, 5, { timeFormat: 'h:mm:ss' });
+  assert.equal(resHMS.count, 2);
+  assert.equal(resHMS.text, 'タイトル\n0:00:15 挨拶\n0:01:05 歌枠\nメモのみ');
 
   const resMinus = Core.shiftAllTimestamps(input, -20);
   assert.equal(resMinus.count, 2);
