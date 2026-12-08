@@ -48,3 +48,8 @@ test('offscreen.js validates sender identity and caps recording buffer', () => {
   assert.ok(off.includes('sender.id !== chrome.runtime.id'));
   assert.ok(off.includes('MAX_RECORDING_BYTES'));
 });
+
+test('content.js validates sender identity in onMessage listener', () => {
+  const content = fs.readFileSync(path.join(ROOT, 'src', 'content.js'), 'utf8');
+  assert.ok(content.includes('sender.id !== chrome.runtime.id'));
+});

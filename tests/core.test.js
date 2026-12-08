@@ -232,3 +232,14 @@ test('isSafeChzzkUrl and parseChzzkUrl reject lookalike domains and non-HTTPS sc
     { type: 'other', id: null }
   );
 });
+
+test('matchShortcut identifies Alt+S, Alt+Shift+S, Alt+R and ignores others', () => {
+  assert.equal(Core.matchShortcut({ altKey: true, code: 'KeyS', key: 's' }), 'stamp-now');
+  assert.equal(Core.matchShortcut({ altKey: true, shiftKey: true, code: 'KeyS', key: 'S' }), 'toggle-panel');
+  assert.equal(Core.matchShortcut({ altKey: true, code: 'KeyR', key: 'r' }), 'toggle-record');
+  assert.equal(Core.matchShortcut({ altKey: true, shiftKey: true, code: 'KeyR', key: 'R' }), null);
+  assert.equal(Core.matchShortcut({ altKey: true, ctrlKey: true, code: 'KeyS', key: 's' }), null);
+  assert.equal(Core.matchShortcut({ altKey: true, metaKey: true, code: 'KeyS', key: 's' }), null);
+  assert.equal(Core.matchShortcut({ altKey: false, code: 'KeyS', key: 's' }), null);
+  assert.equal(Core.matchShortcut({ altKey: true, code: 'KeyA', key: 'a' }), null);
+});

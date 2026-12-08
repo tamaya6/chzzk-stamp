@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "__MSG_extName__",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "default_locale": "en",
   "description": "__MSG_extDescription__",
   "icons": {
@@ -64,6 +64,7 @@
         "src/storage.js",
         "src/recorder.js",
         "src/chzzk-bridge.js",
+        "src/panel-template.js",
         "src/panel.js",
         "src/content.js"
       ],

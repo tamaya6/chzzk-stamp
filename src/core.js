@@ -382,6 +382,26 @@
     };
   }
 
+  /**
+   * Match a keyboard event against ChzzkStamp shortcuts.
+   * @param {{ altKey?: boolean, ctrlKey?: boolean, metaKey?: boolean, shiftKey?: boolean, code?: string, key?: string }} event
+   * @returns {'stamp-now'|'toggle-panel'|'toggle-record'|null}
+   */
+  function matchShortcut(event) {
+    if (!event || !event.altKey || event.ctrlKey || event.metaKey) {
+      return null;
+    }
+    const code = event.code;
+    const key = typeof event.key === 'string' ? event.key.toLowerCase() : '';
+    if (code === 'KeyS' || key === 's') {
+      return event.shiftKey ? 'toggle-panel' : 'stamp-now';
+    }
+    if (!event.shiftKey && (code === 'KeyR' || key === 'r')) {
+      return 'toggle-record';
+    }
+    return null;
+  }
+
   const Core = {
     isSafeChzzkUrl,
     parseChzzkUrl,
@@ -395,7 +415,8 @@
     insertStampAtCursor,
     parseMemoLines,
     buildStorageKey,
-    clampPanelRect
+    clampPanelRect,
+    matchShortcut
   };
 
   if (typeof root !== 'undefined' && root) {

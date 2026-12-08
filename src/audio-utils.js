@@ -3,9 +3,6 @@
 
   const SILENCE_THRESHOLD = 0.0005;
 
-  const DEFAULT_AI_PROMPT =
-    'この音声で流れている曲名とアーティスト名を教えてください。確信度が低い場合は候補をいくつか挙げてください。';
-
   /**
    * Mix multiple channels to mono and downsample via linear interpolation.
    * @param {Array<Float32Array|number[]>} channelDataList
@@ -243,7 +240,6 @@
 
   const AudioUtils = {
     SILENCE_THRESHOLD,
-    DEFAULT_AI_PROMPT,
     downsampleMono,
     computePeakAmplitude,
     encodeWav,

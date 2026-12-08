@@ -187,8 +187,10 @@
       copyBtn.className = 'btn btn-sub';
       copyBtn.textContent = t('popupCopyBtn');
       copyBtn.addEventListener('click', async () => {
-        await navigator.clipboard.writeText(memo.text);
-        showToast(t('popupToastCopied'));
+        try {
+          await navigator.clipboard.writeText(memo.text);
+          showToast(t('popupToastCopied'));
+        } catch (_) {}
       });
 
       const hasSafeUrl = Boolean(Core && Core.isSafeChzzkUrl(memo.url));

@@ -45,9 +45,6 @@
       });
       panel.setStatusKey('statusSaved', true);
     } catch (err) {
-      if (err && String(err.message || err).includes('Extension context invalidated')) {
-        return;
-      }
       console.error('[ChzzkStamp] saveMemo failed:', err);
       panel.setStatusKey('statusSaveError', false);
     }
@@ -58,9 +55,6 @@
     try {
       await Storage.saveSettings(partial);
     } catch (err) {
-      if (err && String(err.message || err).includes('Extension context invalidated')) {
-        return;
-      }
       console.error('[ChzzkStamp] saveSettings failed:', err);
     }
   }
@@ -271,6 +265,7 @@
 
     bridge.onUrlChange(async () => {
       clearTimeout(saveTimer);
+      panel.clearRecordedAudio();
       if (!Storage.isExtensionContextValid()) return;
       await loadMemoForCurrentPage({ carryTextIfMigrating: false });
     });
@@ -300,22 +295,15 @@
     window.addEventListener(
       'keydown',
       (e) => {
-        if (!e.altKey || e.ctrlKey || e.metaKey) return;
-        if (e.code === 'KeyS' || e.key === 's' || e.key === 'S') {
-          if (!guardShortcut()) return;
-          e.preventDefault();
-          e.stopPropagation();
-          if (e.shiftKey) {
-            panel.toggleOpen();
-          } else {
-            triggerStamp(true);
-          }
-          return;
-        }
-        if (!e.shiftKey && (e.code === 'KeyR' || e.key === 'r' || e.key === 'R')) {
-          if (!guardShortcut()) return;
-          e.preventDefault();
-          e.stopPropagation();
+        const action = Core.matchShortcut(e);
+        if (!action || !guardShortcut()) return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (action === 'toggle-panel') {
+          panel.toggleOpen();
+        } else if (action === 'stamp-now') {
+          triggerStamp(true);
+        } else if (action === 'toggle-record') {
           toggleRecording();
         }
       },
@@ -334,7 +322,8 @@
     });
 
     if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onMessage) {
-      chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+      chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+        if (!sender || sender.id !== chrome.runtime.id) return false;
         if (!message || !message.type) return false;
         if (message.type === 'STAMP_NOW') {
           if (message.fromCommand && !guardShortcut()) {
