@@ -659,7 +659,7 @@
           </label>
           <div style="display:flex;flex-direction:column;gap:3px;">
             <span class="cs-ai-prompt-label" style="font-size:11px;color:#adb5bd;"></span>
-            <textarea class="cs-input-prompt"></textarea>
+            <textarea class="cs-input-prompt cs-ai-prompt-input"></textarea>
           </div>
           <div class="cs-popover-row">
             <span class="cs-shortcuts-hint" style="font-size:11px;color:#868e96;"></span>

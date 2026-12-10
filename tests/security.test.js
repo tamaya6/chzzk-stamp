@@ -53,3 +53,21 @@ test('content.js validates sender identity in onMessage listener', () => {
   const content = fs.readFileSync(path.join(ROOT, 'src', 'content.js'), 'utf8');
   assert.ok(content.includes('sender.id !== chrome.runtime.id'));
 });
+
+test('panel.js single-element class selectors match exactly one element in PANEL_HTML', () => {
+  const tplSrc = fs.readFileSync(path.join(ROOT, 'src', 'panel-template.js'), 'utf8');
+  const htmlMatch = /const PANEL_HTML = `([\s\S]*?)`;/.exec(tplSrc);
+  assert.ok(htmlMatch, 'Expected PANEL_HTML in panel-template.js');
+  const panelSrc = fs.readFileSync(path.join(ROOT, 'src', 'panel.js'), 'utf8');
+  const classAttrs = [...htmlMatch[1].matchAll(/class="([^"]+)"/g)].map((m) =>
+    m[1].split(/\s+/)
+  );
+  const selectors = [...panelSrc.matchAll(/q\('([^']+)'\)/g)].map((m) => m[1]);
+  assert.ok(selectors.length > 0);
+  for (const sel of selectors) {
+    if (!sel.startsWith('.') || sel.includes('[')) continue;
+    const cls = sel.slice(1);
+    const matches = classAttrs.filter((list) => list.includes(cls));
+    assert.equal(matches.length, 1, `Selector ${sel} matched ${matches.length} elements`);
+  }
+});

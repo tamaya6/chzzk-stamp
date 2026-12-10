@@ -118,7 +118,7 @@
         autoCopyPromptChk: q('.cs-autocopy-prompt-chk'),
         autoCopyPromptLabel: q('.cs-autocopy-prompt-label'),
         aiPromptLabel: q('.cs-ai-prompt-label'),
-        aiPromptInput: q('.cs-input-prompt'),
+        aiPromptInput: q('.cs-ai-prompt-input'),
         shortcutsHint: q('.cs-shortcuts-hint'),
         settingsClose: q('.cs-settings-close'),
         copyBtn: q('.cs-copy-btn'),

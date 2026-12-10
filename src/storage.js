@@ -111,6 +111,13 @@
         Math.min(SETLIST_SLOT_COUNT - 1, Math.trunc(src.activeSetlistIndex))
       );
     }
+    // Recover from v1.0.4 selector collision where editing setlistHeaders overwrote aiPrompt
+    if (
+      out.aiPrompt &&
+      out.setlistHeaders.some((h) => h.trim() !== '' && h.trim() === out.aiPrompt.trim())
+    ) {
+      out.aiPrompt = '';
+    }
 
     if (src.panelPos && typeof src.panelPos === 'object') {
       if (Number.isFinite(src.panelPos.right)) out.panelPos.right = src.panelPos.right;
