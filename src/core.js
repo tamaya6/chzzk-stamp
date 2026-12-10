@@ -188,7 +188,7 @@
    * @param {number} cursorPos
    * @param {number} deltaSeconds
    * @param {{ timeFormat?: 'auto'|'h:mm:ss'|'hh:mm:ss', alwaysHours?: boolean }} [formatOptions]
-   * @returns {{ text: string, cursorPos: number, changed: boolean }}
+   * @returns {{ text: string, cursorPos: number, changed: boolean, hasTimestamp: boolean }}
    */
   function adjustLineTimestamp(text, cursorPos, deltaSeconds, formatOptions) {
     const src = typeof text === 'string' ? text : '';
@@ -201,7 +201,7 @@
 
     const match = LINE_TIMESTAMP_REGEX.exec(line);
     if (!match) {
-      return { text: src, cursorPos: pos, changed: false };
+      return { text: src, cursorPos: pos, changed: false, hasTimestamp: false };
     }
 
     const leadingWs = match[1];
@@ -209,7 +209,7 @@
     const rest = match[3];
     const oldSec = parseTimestampToSeconds(oldTs);
     if (oldSec === null) {
-      return { text: src, cursorPos: pos, changed: false };
+      return { text: src, cursorPos: pos, changed: false, hasTimestamp: false };
     }
 
     const newSec = Math.max(0, oldSec + Math.trunc(deltaSeconds || 0));
@@ -229,7 +229,8 @@
     return {
       text: newText,
       cursorPos: Math.max(0, lineStart + newOffsetInLine),
-      changed: newLine !== line
+      changed: newLine !== line,
+      hasTimestamp: true
     };
   }
 

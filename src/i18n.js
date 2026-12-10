@@ -10,18 +10,6 @@
     ko: '한국어'
   };
 
-  const DEFAULT_AI_PROMPTS = {
-    ja: 'この音声で流れている曲名とアーティスト名を、歌詞などからWeb検索して調べて教えてください。確信度が低い場合は候補をいくつか挙げてください。',
-    en: 'Please search the web (for example using the lyrics) to identify the song title and artist playing in this audio clip. If you are not sure, please list a few likely candidates.',
-    ko: '이 오디오에서 재생 중인 곡 제목과 아티스트를 가사 등을 바탕으로 웹 검색해서 찾아 알려주세요. 확실하지 않다면 가능성이 높은 후보를 몇 가지 알려주세요.'
-  };
-
-  const LEGACY_DEFAULT_AI_PROMPTS = [
-    'この音声で流れている曲名とアーティスト名を教えてください。確信度が低い場合は候補をいくつか挙げてください。',
-    'Please identify the song title and artist playing in this audio clip. If you are not sure, please list a few likely candidates.',
-    '이 오디오에서 재생 중인 곡 제목과 아티스트를 알려주세요. 확실하지 않다면 가능성이 높은 후보를 몇 가지 알려주세요.'
-  ];
-
   const MESSAGES = {
     ja: {
       minTitle: '最小化 / 展開',
@@ -42,8 +30,6 @@
       recSilentWarn: '無音の可能性あり',
       recSaveBtn: '💾 再保存',
       recSaveTitle: '音声ファイルを再保存',
-      recPromptBtn: '📋 プロンプト',
-      recPromptTitle: 'AI質問プロンプトをコピー',
       recCloseTitle: '閉じる',
       textareaPlaceholder:
         '♥ スタンプ (Alt+S) で現在の時間を挿入\n例:\n00:00 配信開始\n12:34 見どころ',
@@ -55,8 +41,6 @@
       timeFormatAuto: '自動 (MM:SS / H:MM:SS)',
       timeFormatHMS: 'H:MM:SS (0:05:30)',
       timeFormatHHMMSS: 'HH:MM:SS (00:05:30)',
-      autoCopyPromptLabel: '録音停止時にAI質問プロンプトを自動コピー',
-      aiPromptLabel: 'AI質問プロンプト:',
       languageLabel: '表示言語 / Language:',
       shortcutsHint: 'Alt+S:記録 / Alt+R:録音 / Alt+Shift+S:開閉',
       copyAllBtn: '📋 すべてコピー',
@@ -72,7 +56,11 @@
       shiftToggleBtn: '⏱ 全体補正',
       settingsToggleBtn: '⚙ 設定',
       clearBtn: '🗑 クリア',
-      clearConfirmBtn: '⚠ 本当に削除?',
+      cancelBtn: 'キャンセル',
+      clearConfirmTitle: 'メモをクリアしますか？',
+      clearConfirmMsg: '現在入力中のタイムスタンプメモがすべて削除されます。この操作は元に戻せません。',
+      clearConfirmOkBtn: 'クリアする',
+      toastNoMemoToClear: 'クリアするメモがありません',
       resizeTitle: 'ドラッグしてサイズ変更',
       statusSaved: '保存済み',
       statusEditing: '編集中...',
@@ -88,13 +76,10 @@
       toastCleared: 'メモをクリアしました',
       toastNoMemoToCopy: 'コピーするメモがありません',
       toastCopied: 'クリップボードにコピーしました',
-      toastCopiedFallback: 'コピーしました',
       toastSavedFile: '保存しました: {filename}',
-      toastPromptCopied: 'AI質問プロンプトをコピーしました',
       toastRecStarted: '録音を開始しました（停止でWAV保存）',
       toastRecStopFailed: '録音の停止に失敗しました',
       toastRecSilent: '無音の可能性があります（再試行またはポップアップのタブ録音をお試しください）',
-      toastRecSavedAndPrompt: 'WAVを保存＆AIプロンプトをコピーしました',
       pzpBtnAria: 'ChzzkStamp: パネルを開閉 (右クリックでタイムスタンプを記録)',
       pzpBtnTitle: 'ChzzkStamp\n左クリック: パネルを開く / 閉じる\n右クリック: パネルを開かずにタイムスタンプを記録',
       recErrAlready: 'すでに録音中です',
@@ -118,7 +103,7 @@
       popupTabRecStopBtn: '■ 停止してWAV保存 ({ts})',
       popupTabRecConverting: '変換・保存中...',
       popupTabRecHintIdle: '※ パネルの録音で音が出ない場合の代替モード',
-      popupTabRecHintActive: '録音中... 停止するとWAV保存＆AIプロンプトコピー',
+      popupTabRecHintActive: '録音中... 停止するとWAVを保存します',
       popupSavedListHeader: '保存済みタイムスタンプ',
       popupMemoCount: '{count}件',
       popupLineCount: '{count}行',
@@ -126,6 +111,9 @@
       popupCopyBtn: 'コピー',
       popupOpenBtn: '開く',
       popupDeleteBtn: '削除',
+      popupDeleteConfirmTitle: 'タイムスタンプを削除しますか？',
+      popupDeleteConfirmMsg: '「{title}」の保存済みメモを削除します。この操作は元に戻せません。',
+      popupDeleteConfirmOkBtn: '削除する',
       popupToastCopied: 'コピーしました',
       popupToastDeleted: '削除しました',
       popupToastReloadPage: 'ページを再読み込みしてください',
@@ -155,8 +143,6 @@
       recSilentWarn: 'Possible silence',
       recSaveBtn: '💾 Save again',
       recSaveTitle: 'Save audio file again',
-      recPromptBtn: '📋 Prompt',
-      recPromptTitle: 'Copy AI prompt',
       recCloseTitle: 'Close',
       textareaPlaceholder:
         'Press ♥ Stamp (Alt+S) to insert current time\nExample:\n00:00 Stream start\n12:34 Highlight',
@@ -168,8 +154,6 @@
       timeFormatAuto: 'Auto (MM:SS / H:MM:SS)',
       timeFormatHMS: 'H:MM:SS (0:05:30)',
       timeFormatHHMMSS: 'HH:MM:SS (00:05:30)',
-      autoCopyPromptLabel: 'Auto-copy AI prompt when recording stops',
-      aiPromptLabel: 'AI Question Prompt:',
       languageLabel: 'Language:',
       shortcutsHint: 'Alt+S:Stamp / Alt+R:Rec / Alt+Shift+S:Panel',
       copyAllBtn: '📋 Copy All',
@@ -185,7 +169,11 @@
       shiftToggleBtn: '⏱ Shift All',
       settingsToggleBtn: '⚙ Settings',
       clearBtn: '🗑 Clear',
-      clearConfirmBtn: '⚠ Confirm Clear?',
+      cancelBtn: 'Cancel',
+      clearConfirmTitle: 'Clear this memo?',
+      clearConfirmMsg: 'All timestamp notes in the current memo will be cleared. This action cannot be undone.',
+      clearConfirmOkBtn: 'Clear',
+      toastNoMemoToClear: 'No memo to clear',
       resizeTitle: 'Drag to resize',
       statusSaved: 'Saved',
       statusEditing: 'Editing...',
@@ -201,13 +189,10 @@
       toastCleared: 'Memo cleared',
       toastNoMemoToCopy: 'No memo to copy',
       toastCopied: 'Copied to clipboard',
-      toastCopiedFallback: 'Copied',
       toastSavedFile: 'Saved: {filename}',
-      toastPromptCopied: 'Copied AI prompt',
       toastRecStarted: 'Recording started (stop to save WAV)',
       toastRecStopFailed: 'Failed to stop recording',
       toastRecSilent: 'Audio may be silent (retry or try Tab Recording in the popup)',
-      toastRecSavedAndPrompt: 'Saved WAV & copied AI prompt',
       pzpBtnAria: 'ChzzkStamp: Toggle panel (right-click to stamp)',
       pzpBtnTitle: 'ChzzkStamp\nLeft-click: Open / close panel\nRight-click: Stamp without opening panel',
       recErrAlready: 'Already recording',
@@ -231,7 +216,7 @@
       popupTabRecStopBtn: '■ Stop & Save WAV ({ts})',
       popupTabRecConverting: 'Converting...',
       popupTabRecHintIdle: '* Fallback if panel recording has no audio',
-      popupTabRecHintActive: 'Recording... Stop to save WAV & copy AI prompt',
+      popupTabRecHintActive: 'Recording... Stop to save WAV',
       popupSavedListHeader: 'Saved Timestamps',
       popupMemoCount: '{count} items',
       popupLineCount: '{count} lines',
@@ -239,6 +224,9 @@
       popupCopyBtn: 'Copy',
       popupOpenBtn: 'Open',
       popupDeleteBtn: 'Delete',
+      popupDeleteConfirmTitle: 'Delete this memo?',
+      popupDeleteConfirmMsg: 'Delete the saved memo for "{title}"? This action cannot be undone.',
+      popupDeleteConfirmOkBtn: 'Delete',
       popupToastCopied: 'Copied',
       popupToastDeleted: 'Deleted',
       popupToastReloadPage: 'Please reload the page',
@@ -268,8 +256,6 @@
       recSilentWarn: '무음 가능성 있음',
       recSaveBtn: '💾 다시 저장',
       recSaveTitle: '오디오 파일 다시 저장',
-      recPromptBtn: '📋 프롬프트',
-      recPromptTitle: 'AI 질문 프롬프트 복사',
       recCloseTitle: '닫기',
       textareaPlaceholder:
         '♥ 스탬프 (Alt+S) 로 현재 시간을 추가하세요\n예:\n00:00 방송 시작\n12:34 하이라이트',
@@ -281,8 +267,6 @@
       timeFormatAuto: '자동 (MM:SS / H:MM:SS)',
       timeFormatHMS: 'H:MM:SS (0:05:30)',
       timeFormatHHMMSS: 'HH:MM:SS (00:05:30)',
-      autoCopyPromptLabel: '녹음 중지 시 AI 질문 프롬프트 자동 복사',
-      aiPromptLabel: 'AI 질문 프롬프트:',
       languageLabel: '표시 언어 / Language:',
       shortcutsHint: 'Alt+S:기록 / Alt+R:녹음 / Alt+Shift+S:열기·닫기',
       copyAllBtn: '📋 전체 복사',
@@ -298,7 +282,11 @@
       shiftToggleBtn: '⏱ 일괄 보정',
       settingsToggleBtn: '⚙ 설정',
       clearBtn: '🗑 지우기',
-      clearConfirmBtn: '⚠ 정말 삭제?',
+      cancelBtn: '취소',
+      clearConfirmTitle: '메모를 지우시겠습니까?',
+      clearConfirmMsg: '현재 입력 중인 타임스탬프 메모가 모두 삭제됩니다. 이 작업은 되돌릴 수 없습니다.',
+      clearConfirmOkBtn: '지우기',
+      toastNoMemoToClear: '지울 메모가 없습니다',
       resizeTitle: '드래그하여 크기 조절',
       statusSaved: '저장됨',
       statusEditing: '편집 중...',
@@ -314,13 +302,10 @@
       toastCleared: '메모를 지웠습니다',
       toastNoMemoToCopy: '복사할 메모가 없습니다',
       toastCopied: '클립보드에 복사했습니다',
-      toastCopiedFallback: '복사했습니다',
       toastSavedFile: '저장됨: {filename}',
-      toastPromptCopied: 'AI 질문 프롬프트를 복사했습니다',
       toastRecStarted: '녹음을 시작했습니다 (중지 시 WAV 저장)',
       toastRecStopFailed: '녹음 중지에 실패했습니다',
       toastRecSilent: '무음일 수 있습니다 (다시 시도하거나 팝업의 탭 녹음을 이용해 보세요)',
-      toastRecSavedAndPrompt: 'WAV 저장 & AI 프롬프트 복사 완료',
       pzpBtnAria: 'ChzzkStamp: 패널 열기/닫기 (우클릭으로 타임스탬프 기록)',
       pzpBtnTitle: 'ChzzkStamp\n좌클릭: 패널 열기 / 닫기\n우클릭: 패널을 열지 않고 타임스탬프 기록',
       recErrAlready: '이미 녹음 중입니다',
@@ -344,7 +329,7 @@
       popupTabRecStopBtn: '■ 중지 및 WAV 저장 ({ts})',
       popupTabRecConverting: '변환·저장 중...',
       popupTabRecHintIdle: '※ 패널 녹음에 소리가 없을 때 사용하는 대체 모드',
-      popupTabRecHintActive: '녹음 중... 중지하면 WAV 저장 & AI 프롬프트 복사',
+      popupTabRecHintActive: '녹음 중... 중지하면 WAV로 저장합니다',
       popupSavedListHeader: '저장된 타임스탬프',
       popupMemoCount: '{count}개',
       popupLineCount: '{count}줄',
@@ -352,6 +337,9 @@
       popupCopyBtn: '복사',
       popupOpenBtn: '열기',
       popupDeleteBtn: '삭제',
+      popupDeleteConfirmTitle: '타임스탬프를 삭제하시겠습니까?',
+      popupDeleteConfirmMsg: '"{title}"의 저장된 메모를 삭제합니다. 이 작업은 되돌릴 수 없습니다.',
+      popupDeleteConfirmOkBtn: '삭제',
       popupToastCopied: '복사했습니다',
       popupToastDeleted: '삭제했습니다',
       popupToastReloadPage: '페이지를 새로고침해 주세요',
@@ -451,43 +439,16 @@
     return template;
   }
 
-  /**
-   * Get default AI prompt for a given language.
-   * @param {string} [lang]
-   * @returns {string}
-   */
-  function getDefaultAiPrompt(lang) {
-    const target = lang ? resolveLanguage(lang) : currentLang;
-    return DEFAULT_AI_PROMPTS[target] || DEFAULT_AI_PROMPTS.en;
-  }
-
-  /**
-   * Check whether a prompt string is empty or matches any built-in default prompt.
-   * @param {string} text
-   * @returns {boolean}
-   */
-  function isDefaultAiPrompt(text) {
-    if (!text || typeof text !== 'string' || text.trim() === '') return true;
-    const trimmed = text.trim();
-    return (
-      Object.values(DEFAULT_AI_PROMPTS).some((p) => p === trimmed) ||
-      LEGACY_DEFAULT_AI_PROMPTS.some((p) => p === trimmed)
-    );
-  }
-
   const I18n = {
     SUPPORTED_LANGS,
     LANG_LABELS,
-    DEFAULT_AI_PROMPTS,
     MESSAGES,
     normalizeLang,
     detectBrowserLanguage,
     resolveLanguage,
     setLanguage,
     getLanguage,
-    t,
-    getDefaultAiPrompt,
-    isDefaultAiPrompt
+    t
   };
 
   if (typeof root !== 'undefined' && root) {

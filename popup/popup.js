@@ -14,6 +14,11 @@
   const listHeaderLabel = document.getElementById('listHeaderLabel');
   const memoListEl = document.getElementById('memoList');
   const memoCountEl = document.getElementById('memoCount');
+  const confirmOverlay = document.getElementById('confirmOverlay');
+  const confirmTitleEl = document.getElementById('confirmTitle');
+  const confirmMsgEl = document.getElementById('confirmMsg');
+  const confirmCancelBtn = document.getElementById('confirmCancelBtn');
+  const confirmOkBtn = document.getElementById('confirmOkBtn');
   const toastEl = document.getElementById('toast');
 
   let activeTabId = null;
@@ -22,6 +27,7 @@
   let tabRecStartedAt = 0;
   let tabRecTimer = null;
   let toastTimer = null;
+  let confirmCallback = null;
 
   function t(key, params) {
     return I18n ? I18n.t(key, params) : key;
@@ -34,7 +40,27 @@
     togglePanelBtn.textContent = t('popupTogglePanelBtn');
     stampNowBtn.textContent = t('popupStampNowBtn');
     listHeaderLabel.textContent = t('popupSavedListHeader');
+    confirmCancelBtn.textContent = t('cancelBtn');
     updateTabRecButton();
+  }
+
+  function openConfirm({ title, message, confirmLabel, onConfirm }) {
+    confirmCallback = typeof onConfirm === 'function' ? onConfirm : null;
+    confirmTitleEl.textContent = title || '';
+    confirmMsgEl.textContent = message || '';
+    confirmCancelBtn.textContent = t('cancelBtn');
+    confirmOkBtn.textContent = confirmLabel || t('popupDeleteBtn');
+    confirmOverlay.classList.remove('hidden');
+    setTimeout(() => {
+      try {
+        confirmCancelBtn.focus();
+      } catch (_) {}
+    }, 20);
+  }
+
+  function closeConfirm() {
+    confirmCallback = null;
+    confirmOverlay.classList.add('hidden');
   }
 
   function showToast(msg) {
@@ -209,10 +235,18 @@
       delBtn.type = 'button';
       delBtn.className = 'btn btn-sub btn-danger';
       delBtn.textContent = t('popupDeleteBtn');
-      delBtn.addEventListener('click', async () => {
-        await Storage.deleteMemo(memo.key);
-        showToast(t('popupToastDeleted'));
-        await renderMemos();
+      delBtn.addEventListener('click', () => {
+        const displayTitle = memo.title || memo.key;
+        openConfirm({
+          title: t('popupDeleteConfirmTitle'),
+          message: t('popupDeleteConfirmMsg', { title: displayTitle }),
+          confirmLabel: t('popupDeleteConfirmOkBtn'),
+          onConfirm: async () => {
+            await Storage.deleteMemo(memo.key);
+            showToast(t('popupToastDeleted'));
+            await renderMemos();
+          }
+        });
       });
 
       actions.appendChild(copyBtn);
@@ -292,22 +326,8 @@
         showToast((res && res.error) || t('popupToastTabRecStopErr'));
         return;
       }
-      const settings = await Storage.getSettings();
-      const promptText =
-        settings.aiPrompt && !I18n.isDefaultAiPrompt(settings.aiPrompt)
-          ? settings.aiPrompt
-          : I18n.getDefaultAiPrompt();
-      let copied = false;
-      if (settings.autoCopyAiPrompt && promptText) {
-        try {
-          await navigator.clipboard.writeText(promptText);
-          copied = true;
-        } catch (_) {}
-      }
       if (res.isSilent) {
         showToast(t('popupToastTabRecSilent'));
-      } else if (copied) {
-        showToast(t('toastRecSavedAndPrompt'));
       } else {
         showToast(t('toastSavedFile', { filename: res.filename }));
       }
@@ -316,7 +336,8 @@
 
   exportBtn.addEventListener('click', async () => {
     const memos = await Storage.listMemos();
-    const blob = new Blob([JSON.stringify(memos, null, 2)], { type: 'application/json' });
+    const nonEmpty = memos.filter((m) => m.text && m.text.trim() !== '');
+    const blob = new Blob([JSON.stringify(nonEmpty, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -332,6 +353,24 @@
     applyPopupTranslations();
     await Storage.saveSettings({ language: nextLang });
     await renderMemos();
+  });
+
+  confirmCancelBtn.addEventListener('click', closeConfirm);
+  confirmOverlay.addEventListener('click', (e) => {
+    if (e.target === confirmOverlay) {
+      closeConfirm();
+    }
+  });
+  confirmOkBtn.addEventListener('click', async () => {
+    const cb = confirmCallback;
+    closeConfirm();
+    if (cb) await cb();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !confirmOverlay.classList.contains('hidden')) {
+      e.preventDefault();
+      closeConfirm();
+    }
   });
 
   async function init() {

@@ -111,21 +111,23 @@ test('insertStampAtCursor inserts on empty line or adds newline after non-empty 
 
 test('adjustLineTimestamp adjusts cursor line timestamp with carry and 0s floor', () => {
   const r1 = Core.adjustLineTimestamp('00:59 曲開始', 3, 1);
-  assert.deepEqual(r1, { text: '01:00 曲開始', cursorPos: 3, changed: true });
+  assert.deepEqual(r1, { text: '01:00 曲開始', cursorPos: 3, changed: true, hasTimestamp: true });
 
   const r2 = Core.adjustLineTimestamp('00:00 開始', 7, -5);
-  assert.deepEqual(r2, { text: '00:00 開始', cursorPos: 7, changed: false });
+  assert.deepEqual(r2, { text: '00:00 開始', cursorPos: 7, changed: false, hasTimestamp: true });
 
   const r3 = Core.adjustLineTimestamp('01:00 曲\n02:30 雑談', 12, -1);
   assert.equal(r3.text, '01:00 曲\n02:29 雑談');
   assert.equal(r3.changed, true);
+  assert.equal(r3.hasTimestamp, true);
 
   const r4 = Core.adjustLineTimestamp('ただのメモ行', 2, 1);
-  assert.deepEqual(r4, { text: 'ただのメモ行', cursorPos: 2, changed: false });
+  assert.deepEqual(r4, { text: 'ただのメモ行', cursorPos: 2, changed: false, hasTimestamp: false });
 
   const r5 = Core.adjustLineTimestamp('00:59 曲開始', 3, 1, { timeFormat: 'h:mm:ss' });
   assert.equal(r5.text, '0:01:00 曲開始');
   assert.equal(r5.changed, true);
+  assert.equal(r5.hasTimestamp, true);
 });
 
 test('shiftAllTimestamps shifts all timestamp lines and keeps non-timestamp lines intact', () => {

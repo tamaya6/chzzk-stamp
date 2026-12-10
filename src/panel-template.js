@@ -56,6 +56,8 @@
     }
     .cs-panel.minimized .cs-body,
     .cs-panel.minimized .cs-toolbar,
+    .cs-panel.minimized .cs-rec-bar,
+    .cs-panel.minimized .cs-confirm-overlay,
     .cs-panel.minimized .cs-footer,
     .cs-panel.minimized .cs-resize {
       display: none;
@@ -293,11 +295,14 @@
       color: #ffd43b;
       font-size: 10px;
     }
+    .cs-rec-warn.hidden {
+      display: none;
+    }
     .cs-rec-audio {
       width: 100%;
       height: 28px;
     }
-    .cs-input-prompt {
+    .cs-setlist-input {
       width: 100%;
       min-height: 46px;
       resize: vertical;
@@ -536,6 +541,59 @@
       border-right: 2px solid #868e96;
       border-bottom: 2px solid #868e96;
     }
+    .cs-confirm-overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(10, 12, 15, 0.72);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 20;
+    }
+    .cs-confirm-overlay.hidden {
+      display: none;
+    }
+    .cs-confirm-dialog {
+      width: 100%;
+      max-width: 280px;
+      background: #1e2126;
+      border: 1px solid #3b414b;
+      border-radius: 10px;
+      padding: 14px;
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.65);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .cs-confirm-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: #f1f3f5;
+    }
+    .cs-confirm-msg {
+      font-size: 12px;
+      line-height: 1.5;
+      color: #adb5bd;
+      word-break: break-word;
+      white-space: pre-line;
+    }
+    .cs-confirm-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 6px;
+      margin-top: 4px;
+    }
+    .cs-btn-danger-solid {
+      background: #fa5252;
+      border-color: #ff6b6b;
+      color: #ffffff;
+    }
+    .cs-btn-danger-solid:hover {
+      background: #ff6b6b;
+      border-color: #ff8787;
+      color: #ffffff;
+    }
   `;
 
   const PANEL_HTML = `
@@ -592,7 +650,6 @@
           <span class="cs-rec-name">-</span>
           <span class="cs-rec-warn hidden"></span>
           <button type="button" class="cs-mini-btn cs-rec-save-btn"></button>
-          <button type="button" class="cs-mini-btn cs-rec-prompt-btn"></button>
           <button type="button" class="cs-mini-btn cs-rec-close-btn">×</button>
         </div>
         <audio class="cs-rec-audio" controls></audio>
@@ -625,7 +682,7 @@
             <button type="button" class="cs-slot-btn" data-slot="3">4</button>
             <button type="button" class="cs-slot-btn" data-slot="4">5</button>
           </div>
-          <textarea class="cs-input-prompt cs-setlist-input" maxlength="500"></textarea>
+          <textarea class="cs-setlist-input" maxlength="500"></textarea>
           <div class="cs-popover-row">
             <span class="cs-setlist-hint" style="font-size:11px;color:#868e96;"></span>
             <div style="display:flex;gap:4px;flex-shrink:0;">
@@ -653,14 +710,6 @@
               <option value="hh:mm:ss" class="cs-tf-opt-hhmmss"></option>
             </select>
           </div>
-          <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
-            <input type="checkbox" class="cs-autocopy-prompt-chk" />
-            <span class="cs-autocopy-prompt-label"></span>
-          </label>
-          <div style="display:flex;flex-direction:column;gap:3px;">
-            <span class="cs-ai-prompt-label" style="font-size:11px;color:#adb5bd;"></span>
-            <textarea class="cs-input-prompt cs-ai-prompt-input"></textarea>
-          </div>
           <div class="cs-popover-row">
             <span class="cs-shortcuts-hint" style="font-size:11px;color:#868e96;"></span>
             <button type="button" class="cs-btn cs-settings-close"></button>
@@ -677,6 +726,17 @@
           <button type="button" class="cs-btn danger cs-clear-btn"></button>
         </div>
         <span class="cs-status"></span>
+      </div>
+
+      <div class="cs-confirm-overlay hidden" role="dialog" aria-modal="true">
+        <div class="cs-confirm-dialog">
+          <div class="cs-confirm-title"></div>
+          <div class="cs-confirm-msg"></div>
+          <div class="cs-confirm-actions">
+            <button type="button" class="cs-btn cs-confirm-cancel"></button>
+            <button type="button" class="cs-btn cs-btn-danger-solid cs-confirm-ok"></button>
+          </div>
+        </div>
       </div>
 
       <div class="cs-resize"></div>

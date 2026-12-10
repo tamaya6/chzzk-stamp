@@ -159,6 +159,30 @@
       });
     }
 
+    cancel() {
+      if (!this._recorder) {
+        this._cleanupTracks();
+        this._chunks = [];
+        this._recordedBytes = 0;
+        this._startedAt = 0;
+        return;
+      }
+      const recorder = this._recorder;
+      this._recorder = null;
+      this._startedAt = 0;
+      this._chunks = [];
+      this._recordedBytes = 0;
+      recorder.onstop = null;
+      recorder.ondataavailable = null;
+      recorder.onerror = null;
+      if (recorder.state !== 'inactive') {
+        try {
+          recorder.stop();
+        } catch (_) {}
+      }
+      this._cleanupTracks();
+    }
+
     _cleanupTracks() {
       for (const track of this._clonedTracks) {
         try {

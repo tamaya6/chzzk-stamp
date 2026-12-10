@@ -22,9 +22,7 @@
       this.activeTab = 'edit';
       this.mode = 'other';
       this.timeFormat = 'auto';
-      this.autoCopyAiPrompt = true;
       this.languageSetting = 'auto';
-      this.customAiPrompt = '';
       this.setlistHeaders = ['♫SETLIST♫', '', '', '', ''];
       this.activeSetlistIndex = 0;
       this.isRecording = false;
@@ -34,8 +32,8 @@
       this.liveOffsetSeconds = 0;
       this.panelPos = { right: 24, bottom: 80 };
       this.panelSize = { width: 340, height: 420 };
-      this.clearArmed = false;
-      this._clearTimer = null;
+      this._confirmCallback = null;
+      this._copyResetTimer = null;
       this._toastTimer = null;
       this._clockTimer = null;
       this._recordedObjectUrl = null;
@@ -90,7 +88,6 @@
         recWarn: q('.cs-rec-warn'),
         recAudio: q('.cs-rec-audio'),
         recSaveBtn: q('.cs-rec-save-btn'),
-        recPromptBtn: q('.cs-rec-prompt-btn'),
         recCloseBtn: q('.cs-rec-close-btn'),
         textarea: q('.cs-textarea'),
         preview: q('.cs-preview'),
@@ -115,10 +112,6 @@
         timeFormatOptAuto: q('.cs-tf-opt-auto'),
         timeFormatOptHMS: q('.cs-tf-opt-hms'),
         timeFormatOptHHMMSS: q('.cs-tf-opt-hhmmss'),
-        autoCopyPromptChk: q('.cs-autocopy-prompt-chk'),
-        autoCopyPromptLabel: q('.cs-autocopy-prompt-label'),
-        aiPromptLabel: q('.cs-ai-prompt-label'),
-        aiPromptInput: q('.cs-ai-prompt-input'),
         shortcutsHint: q('.cs-shortcuts-hint'),
         settingsClose: q('.cs-settings-close'),
         copyBtn: q('.cs-copy-btn'),
@@ -127,6 +120,11 @@
         settingsToggle: q('.cs-settings-toggle'),
         clearBtn: q('.cs-clear-btn'),
         status: q('.cs-status'),
+        confirmOverlay: q('.cs-confirm-overlay'),
+        confirmTitle: q('.cs-confirm-title'),
+        confirmMsg: q('.cs-confirm-msg'),
+        confirmCancel: q('.cs-confirm-cancel'),
+        confirmOk: q('.cs-confirm-ok'),
         resize: q('.cs-resize')
       };
 
@@ -153,6 +151,17 @@
 
       // Prevent CHZZK player hotkeys (Space, arrows, k, f, m, etc.) from firing when interacting with panel
       const stopKey = (e) => {
+        if (
+          e.type === 'keydown' &&
+          e.key === 'Escape' &&
+          this.els.confirmOverlay &&
+          !this.els.confirmOverlay.classList.contains('hidden')
+        ) {
+          e.preventDefault();
+          e.stopPropagation();
+          this.closeConfirm();
+          return;
+        }
         const action = Core.matchShortcut(e);
         if (action) {
           if (e.type === 'keydown') {
@@ -181,6 +190,9 @@
 
       this.els.minBtn.addEventListener('click', () => {
         this.isMinimized = !this.isMinimized;
+        if (this.isMinimized) {
+          this.closeConfirm();
+        }
         this.els.panel.classList.toggle('minimized', this.isMinimized);
         this._applyLayout();
       });
@@ -207,10 +219,6 @@
           a.click();
           this.showToast(t('toastSavedFile', { filename: this._recordedFilename }));
         }
-      });
-
-      this.els.recPromptBtn.addEventListener('click', () => {
-        this.copyTextWithFeedback(this.getEffectiveAiPrompt(), t('toastPromptCopied'));
       });
 
       this.els.recCloseBtn.addEventListener('click', () => {
@@ -382,40 +390,38 @@
         this._updateClock();
       });
 
-      this.els.autoCopyPromptChk.addEventListener('change', () => {
-        this.autoCopyAiPrompt = this.els.autoCopyPromptChk.checked;
-        if (this.handlers.onSettingsChange) {
-          this.handlers.onSettingsChange({ autoCopyAiPrompt: this.autoCopyAiPrompt });
-        }
-      });
-
-      this.els.aiPromptInput.addEventListener('input', () => {
-        const val = this.els.aiPromptInput.value;
-        this.customAiPrompt = I18n && I18n.isDefaultAiPrompt(val) ? '' : val;
-        if (this.handlers.onSettingsChange) {
-          this.handlers.onSettingsChange({ aiPrompt: this.customAiPrompt });
-        }
-      });
-
       this.els.clearBtn.addEventListener('click', () => {
-        if (!this.clearArmed) {
-          this.clearArmed = true;
-          this.els.clearBtn.textContent = t('clearConfirmBtn');
-          clearTimeout(this._clearTimer);
-          this._clearTimer = setTimeout(() => {
-            this.clearArmed = false;
-            this.els.clearBtn.textContent = t('clearBtn');
-          }, 3000);
+        if (!this.els.textarea.value.trim()) {
+          this.showToast(t('toastNoMemoToClear'));
           return;
         }
-        this.clearArmed = false;
-        clearTimeout(this._clearTimer);
-        this.els.clearBtn.textContent = t('clearBtn');
-        this.setText('');
-        if (this.handlers.onTextChange) {
-          this.handlers.onTextChange('');
+        this.els.shiftPopover.classList.add('hidden');
+        this.els.setlistPopover.classList.add('hidden');
+        this.els.settingsPopover.classList.add('hidden');
+        this.openConfirm({
+          title: t('clearConfirmTitle'),
+          message: t('clearConfirmMsg'),
+          confirmLabel: t('clearConfirmOkBtn'),
+          onConfirm: () => {
+            this.setText('');
+            if (this.handlers.onTextChange) {
+              this.handlers.onTextChange('');
+            }
+            this.showToast(t('toastCleared'));
+          }
+        });
+      });
+
+      this.els.confirmCancel.addEventListener('click', () => this.closeConfirm());
+      this.els.confirmOverlay.addEventListener('click', (e) => {
+        if (e.target === this.els.confirmOverlay) {
+          this.closeConfirm();
         }
-        this.showToast(t('toastCleared'));
+      });
+      this.els.confirmOk.addEventListener('click', () => {
+        const cb = this._confirmCallback;
+        this.closeConfirm();
+        if (cb) cb();
       });
 
       this._bindDragAndResize();
@@ -551,13 +557,6 @@
       this.languageSetting = settings.language || 'auto';
       this.timeFormat = Core.normalizeTimeFormat(settings.timeFormat, settings.alwaysHours);
       this.els.timeFormatSelect.value = this.timeFormat;
-      if (typeof settings.autoCopyAiPrompt === 'boolean') {
-        this.autoCopyAiPrompt = settings.autoCopyAiPrompt;
-      }
-      this.els.autoCopyPromptChk.checked = this.autoCopyAiPrompt;
-      if (typeof settings.aiPrompt === 'string') {
-        this.customAiPrompt = I18n && I18n.isDefaultAiPrompt(settings.aiPrompt) ? '' : settings.aiPrompt;
-      }
       if (settings.panelPos) {
         this.panelPos = { ...this.panelPos, ...settings.panelPos };
       }
@@ -610,8 +609,6 @@
       this.els.recWarn.textContent = t('recSilentWarn');
       this.els.recSaveBtn.textContent = t('recSaveBtn');
       this.els.recSaveBtn.title = t('recSaveTitle');
-      this.els.recPromptBtn.textContent = t('recPromptBtn');
-      this.els.recPromptBtn.title = t('recPromptTitle');
       this.els.recCloseBtn.title = t('recCloseTitle');
 
       this.els.textarea.placeholder = t('textareaPlaceholder');
@@ -625,9 +622,6 @@
       this.els.timeFormatOptAuto.textContent = t('timeFormatAuto');
       this.els.timeFormatOptHMS.textContent = t('timeFormatHMS');
       this.els.timeFormatOptHHMMSS.textContent = t('timeFormatHHMMSS');
-      this.els.autoCopyPromptLabel.textContent = t('autoCopyPromptLabel');
-      this.els.aiPromptLabel.textContent = t('aiPromptLabel');
-      this.els.aiPromptInput.value = this.getEffectiveAiPrompt();
       this.els.shortcutsHint.textContent = t('shortcutsHint');
       this.els.settingsClose.textContent = t('closeBtn');
 
@@ -640,7 +634,8 @@
       this.els.setlistClose.textContent = t('closeBtn');
       this.els.shiftToggle.textContent = t('shiftToggleBtn');
       this.els.settingsToggle.textContent = t('settingsToggleBtn');
-      this.els.clearBtn.textContent = this.clearArmed ? t('clearConfirmBtn') : t('clearBtn');
+      this.els.clearBtn.textContent = t('clearBtn');
+      this.els.confirmCancel.textContent = t('cancelBtn');
       this.els.resize.title = t('resizeTitle');
 
       this.setStatusKey(this.statusKey, this.statusIsSaved);
@@ -649,11 +644,25 @@
       }
     }
 
-    getEffectiveAiPrompt() {
-      if (this.customAiPrompt && this.customAiPrompt.trim() !== '') {
-        return this.customAiPrompt;
+    openConfirm({ title, message, confirmLabel, onConfirm }) {
+      this._confirmCallback = typeof onConfirm === 'function' ? onConfirm : null;
+      this.els.confirmTitle.textContent = title || '';
+      this.els.confirmMsg.textContent = message || '';
+      this.els.confirmCancel.textContent = t('cancelBtn');
+      this.els.confirmOk.textContent = confirmLabel || t('clearConfirmOkBtn');
+      this.els.confirmOverlay.classList.remove('hidden');
+      setTimeout(() => {
+        try {
+          this.els.confirmCancel.focus();
+        } catch (_) {}
+      }, 20);
+    }
+
+    closeConfirm() {
+      this._confirmCallback = null;
+      if (this.els.confirmOverlay) {
+        this.els.confirmOverlay.classList.add('hidden');
       }
-      return I18n ? I18n.getDefaultAiPrompt() : '';
     }
 
     _updateSetlistSlotButtons() {
@@ -684,6 +693,9 @@
     setOpen(open, notify) {
       const shouldNotify = notify !== false;
       this.isOpen = Boolean(open);
+      if (!this.isOpen) {
+        this.closeConfirm();
+      }
       this.els.panel.classList.toggle('hidden', !this.isOpen);
       if (this.isOpen) {
         this._applyLayout();
@@ -802,10 +814,11 @@
         deltaSeconds,
         this.getFormatOptions()
       );
-      if (!res.changed) {
+      if (!res.hasTimestamp) {
         this.showToast(t('toastLineNoTimestamp'));
         return;
       }
+      if (!res.changed) return;
       ta.value = res.text;
       ta.selectionStart = res.cursorPos;
       ta.selectionEnd = res.cursorPos;
@@ -918,7 +931,8 @@
       const ok = await this.copyTextWithFeedback(text, t('toastCopied'));
       if (ok) {
         this.els.copyBtn.textContent = t('copiedBtn');
-        setTimeout(() => {
+        clearTimeout(this._copyResetTimer);
+        this._copyResetTimer = setTimeout(() => {
           this.els.copyBtn.textContent = t('copyAllBtn');
         }, 1500);
       }
@@ -962,13 +976,6 @@
       this.els.recWarn.classList.toggle('hidden', !isSilent);
       this.els.recAudio.src = url;
       this.els.recBar.classList.remove('hidden');
-    }
-
-    getAiSettings() {
-      return {
-        autoCopyAiPrompt: this.autoCopyAiPrompt,
-        aiPrompt: this.getEffectiveAiPrompt()
-      };
     }
 
     async copyTextWithFeedback(text, toastMsg) {

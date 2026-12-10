@@ -214,12 +214,14 @@
         if (this.fetchingPromise) return this.fetchingPromise;
 
         const targetChannelId = info.channelId;
-        this.fetchingPromise = this._sendRuntimeMessage({
+        const reqPromise = this._sendRuntimeMessage({
           type: 'FETCH_LIVE_DETAIL',
           channelId: targetChannelId
         })
           .then((res) => {
-            this.fetchingPromise = null;
+            if (this.fetchingPromise === reqPromise) {
+              this.fetchingPromise = null;
+            }
             if (this.pageInfo.channelId !== targetChannelId) return null;
             if (res && res.ok && res.content) {
               this.liveDetail = res.content;
@@ -231,10 +233,13 @@
             return null;
           })
           .catch(() => {
-            this.fetchingPromise = null;
+            if (this.fetchingPromise === reqPromise) {
+              this.fetchingPromise = null;
+            }
             return null;
           });
-        return this.fetchingPromise;
+        this.fetchingPromise = reqPromise;
+        return reqPromise;
       }
 
       if (info.type === 'vod' && info.videoNo) {
@@ -244,12 +249,14 @@
         if (this.fetchingPromise) return this.fetchingPromise;
 
         const targetVideoNo = info.videoNo;
-        this.fetchingPromise = this._sendRuntimeMessage({
+        const reqPromise = this._sendRuntimeMessage({
           type: 'FETCH_VIDEO_DETAIL',
           videoNo: targetVideoNo
         })
           .then((res) => {
-            this.fetchingPromise = null;
+            if (this.fetchingPromise === reqPromise) {
+              this.fetchingPromise = null;
+            }
             if (this.pageInfo.videoNo !== targetVideoNo) return null;
             if (res && res.ok && res.content) {
               this.videoDetail = res.content;
@@ -260,10 +267,13 @@
             return null;
           })
           .catch(() => {
-            this.fetchingPromise = null;
+            if (this.fetchingPromise === reqPromise) {
+              this.fetchingPromise = null;
+            }
             return null;
           });
-        return this.fetchingPromise;
+        this.fetchingPromise = reqPromise;
+        return reqPromise;
       }
 
       return null;

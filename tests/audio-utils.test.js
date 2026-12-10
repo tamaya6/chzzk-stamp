@@ -89,3 +89,18 @@ test('buildRecordingFilename strips path traversal characters from ext and times
 test('pickSupportedMimeType returns string safely even when MediaRecorder is undefined', () => {
   assert.equal(typeof AudioUtils.pickSupportedMimeType(), 'string');
 });
+
+test('normalizeFallbackAudioFormat strips codec parameters so data URLs pass validation', () => {
+  assert.deepEqual(AudioUtils.normalizeFallbackAudioFormat('audio/webm;codecs=opus'), {
+    ext: 'webm',
+    mime: 'audio/webm'
+  });
+  assert.deepEqual(AudioUtils.normalizeFallbackAudioFormat('audio/ogg;codecs=opus'), {
+    ext: 'ogg',
+    mime: 'audio/ogg'
+  });
+  assert.deepEqual(AudioUtils.normalizeFallbackAudioFormat(''), {
+    ext: 'webm',
+    mime: 'audio/webm'
+  });
+});

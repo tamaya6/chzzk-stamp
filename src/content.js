@@ -13,40 +13,55 @@
   let recordingStartTimestamp = '';
   let currentKey = null;
   let currentPageInfo = Core.parseChzzkUrl(location.href);
+  let currentLiveId = null;
+  let currentPageTitle = '';
+  let currentPageUrl = location.href;
   let saveTimer = null;
   let lastShortcutAt = 0;
 
-  function getCurrentMeta() {
-    const title = bridge.getTitle();
-    const liveId =
+  function captureCurrentPageMeta() {
+    currentPageTitle = bridge.getTitle();
+    currentLiveId =
       currentPageInfo.type === 'live' && bridge.liveDetail ? bridge.liveDetail.liveId : null;
+    currentPageUrl = location.href;
+  }
+
+  function buildMetaSnapshot() {
     return {
       key: currentKey,
       type: currentPageInfo.type,
       channelId: currentPageInfo.channelId || null,
-      liveId,
+      liveId: currentLiveId,
       videoNo: currentPageInfo.videoNo || null,
       clipId: currentPageInfo.clipId || null,
-      title,
-      url: location.href
+      title: currentPageTitle || bridge.getTitle(),
+      url: currentPageUrl || location.href
     };
   }
 
-  async function persistCurrentMemo(textOverride) {
-    if (!currentKey || !Storage.isExtensionContextValid()) return;
-    const meta = getCurrentMeta();
+  async function persistCurrentMemo(textOverride, metaOverride) {
+    const meta = metaOverride || buildMetaSnapshot();
+    if (!meta.key || !Storage.isExtensionContextValid()) return;
     const text = typeof textOverride === 'string' ? textOverride : panel.getText();
     try {
-      await Storage.saveMemo({
-        ...meta,
-        text,
-        liveOffsetSeconds: panel.getLiveOffset(),
-        updatedAt: Date.now()
-      });
-      panel.setStatusKey('statusSaved', true);
+      if (text.trim() === '') {
+        await Storage.deleteMemo(meta.key);
+      } else {
+        await Storage.saveMemo({
+          ...meta,
+          text,
+          liveOffsetSeconds: panel.getLiveOffset(),
+          updatedAt: Date.now()
+        });
+      }
+      if (!metaOverride || metaOverride.key === currentKey) {
+        panel.setStatusKey('statusSaved', true);
+      }
     } catch (err) {
       console.error('[ChzzkStamp] saveMemo failed:', err);
-      panel.setStatusKey('statusSaveError', false);
+      if (!metaOverride || metaOverride.key === currentKey) {
+        panel.setStatusKey('statusSaveError', false);
+      }
     }
   }
 
@@ -62,6 +77,7 @@
   function scheduleSave(text) {
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => {
+      saveTimer = null;
       persistCurrentMemo(text);
     }, 300);
   }
@@ -78,9 +94,10 @@
     const prevText = opts.carryTextIfMigrating ? panel.getText() : '';
 
     currentKey = targetKey;
+    captureCurrentPageMeta();
     panel.setPageMeta({
       mode: pageInfo.type,
-      title: bridge.getTitle()
+      title: currentPageTitle
     });
 
     if (!targetKey) {
@@ -128,6 +145,7 @@
       panel.showToast(I18n.t('toastStamped', { ts }));
     }
     clearTimeout(saveTimer);
+    saveTimer = null;
     persistCurrentMemo(panel.getText());
     return ts;
   }
@@ -203,16 +221,8 @@
     });
     panel.setStatusKey('statusSaved', true);
 
-    const aiSettings = panel.getAiSettings();
-    let copied = false;
-    if (aiSettings.autoCopyAiPrompt && aiSettings.aiPrompt) {
-      copied = await panel.copyTextWithFeedback(aiSettings.aiPrompt, null);
-    }
-
     if (stopped.isSilent) {
       panel.showToast(I18n.t('toastRecSilent'));
-    } else if (copied) {
-      panel.showToast(I18n.t('toastRecSavedAndPrompt'));
     } else {
       panel.showToast(I18n.t('toastSavedFile', { filename }));
     }
@@ -251,18 +261,43 @@
 
     if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.onChanged) {
       chrome.storage.onChanged.addListener((changes, areaName) => {
-        if (!Storage.isExtensionContextValid()) return;
-        if (areaName !== 'local' || !changes[Storage.SETTINGS_KEY]) return;
-        const newVal = changes[Storage.SETTINGS_KEY].newValue;
-        if (newVal && newVal.language && newVal.language !== panel.languageSetting) {
-          panel.applyLanguage(newVal.language);
-          bridge.updateButtonLabels();
+        if (!Storage.isExtensionContextValid() || areaName !== 'local') return;
+        if (changes[Storage.SETTINGS_KEY]) {
+          const newVal = changes[Storage.SETTINGS_KEY].newValue;
+          if (newVal && newVal.language && newVal.language !== panel.languageSetting) {
+            panel.applyLanguage(newVal.language);
+            bridge.updateButtonLabels();
+          }
+        }
+        if (
+          currentKey &&
+          changes[currentKey] &&
+          changes[currentKey].newValue === undefined &&
+          panel.getText().trim() !== ''
+        ) {
+          clearTimeout(saveTimer);
+          saveTimer = null;
+          panel.closeConfirm();
+          panel.setText('');
+          panel.setStatusKey('statusSaved', true);
         }
       });
     }
 
     bridge.onUrlChange(async () => {
-      clearTimeout(saveTimer);
+      if (saveTimer !== null) {
+        clearTimeout(saveTimer);
+        saveTimer = null;
+        await persistCurrentMemo(panel.getText(), buildMetaSnapshot());
+      }
+      if (recorder && recorder.isRecording()) {
+        clearInterval(recTimer);
+        recTimer = null;
+        recordingStartTimestamp = '';
+        recorder.cancel();
+        panel.setRecordingState(false, 0);
+      }
+      panel.closeConfirm();
       panel.clearRecordedAudio();
       if (!Storage.isExtensionContextValid()) return;
       await loadMemoForCurrentPage({ carryTextIfMigrating: false });
@@ -270,9 +305,11 @@
 
     bridge.onDetailUpdate(async ({ pageInfo }) => {
       if (!Storage.isExtensionContextValid()) return;
+      currentPageInfo = pageInfo;
+      captureCurrentPageMeta();
       panel.setPageMeta({
         mode: pageInfo.type,
-        title: bridge.getTitle()
+        title: currentPageTitle
       });
       if (pageInfo.type === 'live' && bridge.liveDetail && bridge.liveDetail.liveId) {
         const expectedKey = Core.buildStorageKey(pageInfo, bridge.liveDetail.liveId);
@@ -312,7 +349,7 @@
       if (recorder && recorder.isRecording()) {
         clearInterval(recTimer);
         recTimer = null;
-        recorder.stop();
+        recorder.cancel();
       }
       if (currentKey && Storage.isExtensionContextValid() && panel.getText().trim() !== '') {
         persistCurrentMemo(panel.getText());

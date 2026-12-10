@@ -159,6 +159,14 @@
     return '';
   }
 
+  function normalizeFallbackAudioFormat(rawMime) {
+    const mimeLower = typeof rawMime === 'string' ? rawMime.toLowerCase() : '';
+    if (mimeLower.includes('ogg')) {
+      return { ext: 'ogg', mime: 'audio/ogg' };
+    }
+    return { ext: 'webm', mime: 'audio/webm' };
+  }
+
   /**
    * Decode a recorded Blob via AudioContext and encode as 16kHz mono WAV bytes.
    * Falls back to raw Blob bytes if Web Audio decoding fails.
@@ -172,10 +180,11 @@
       typeof window !== 'undefined' ? window.AudioContext || window.webkitAudioContext : null;
     if (!AudioCtx) {
       const ab = await rawBlob.arrayBuffer();
+      const fb = normalizeFallbackAudioFormat(rawBlob && rawBlob.type);
       return {
         bytes: new Uint8Array(ab),
-        ext: 'webm',
-        mime: rawBlob.type || 'audio/webm',
+        ext: fb.ext,
+        mime: fb.mime,
         peak: 1,
         isSilent: false
       };
@@ -201,10 +210,11 @@
       };
     } catch (_) {
       const ab = await rawBlob.arrayBuffer();
+      const fb = normalizeFallbackAudioFormat(rawBlob && rawBlob.type);
       return {
         bytes: new Uint8Array(ab),
-        ext: 'webm',
-        mime: rawBlob.type || 'audio/webm',
+        ext: fb.ext,
+        mime: fb.mime,
         peak: 1,
         isSilent: false
       };
@@ -246,6 +256,7 @@
     buildRecordingFilename,
     uint8ArrayToBase64,
     pickSupportedMimeType,
+    normalizeFallbackAudioFormat,
     decodeBlobToWavBytes
   };
 

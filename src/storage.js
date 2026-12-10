@@ -19,8 +19,6 @@
     panelOpen: false,
     liveOffsetSeconds: 0,
     language: 'auto',
-    autoCopyAiPrompt: true,
-    aiPrompt: '',
     setlistHeaders: DEFAULT_SETLIST_HEADERS.slice(),
     activeSetlistIndex: 0
   };
@@ -84,8 +82,6 @@
       panelOpen: base.panelOpen,
       liveOffsetSeconds: base.liveOffsetSeconds,
       language: base.language,
-      autoCopyAiPrompt: base.autoCopyAiPrompt,
-      aiPrompt: base.aiPrompt,
       setlistHeaders: normalizeSetlistHeaders(base.setlistHeaders, DEFAULT_SETLIST_HEADERS),
       activeSetlistIndex: base.activeSetlistIndex
     };
@@ -98,10 +94,8 @@
       out.timeFormat = src.alwaysHours ? 'hh:mm:ss' : 'auto';
     }
     if (typeof src.panelOpen === 'boolean') out.panelOpen = src.panelOpen;
-    if (typeof src.autoCopyAiPrompt === 'boolean') out.autoCopyAiPrompt = src.autoCopyAiPrompt;
     if (Number.isFinite(src.liveOffsetSeconds)) out.liveOffsetSeconds = Math.trunc(src.liveOffsetSeconds);
     if (typeof src.language === 'string' && src.language.length <= 16) out.language = src.language;
-    if (typeof src.aiPrompt === 'string') out.aiPrompt = src.aiPrompt.slice(0, 2000);
     if (Array.isArray(src.setlistHeaders)) {
       out.setlistHeaders = normalizeSetlistHeaders(src.setlistHeaders, out.setlistHeaders);
     }
@@ -110,13 +104,6 @@
         0,
         Math.min(SETLIST_SLOT_COUNT - 1, Math.trunc(src.activeSetlistIndex))
       );
-    }
-    // Recover from v1.0.4 selector collision where editing setlistHeaders overwrote aiPrompt
-    if (
-      out.aiPrompt &&
-      out.setlistHeaders.some((h) => h.trim() !== '' && h.trim() === out.aiPrompt.trim())
-    ) {
-      out.aiPrompt = '';
     }
 
     if (src.panelPos && typeof src.panelPos === 'object') {

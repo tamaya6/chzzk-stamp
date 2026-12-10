@@ -57,40 +57,6 @@ test('t() interpolates placeholders across ja, en, and ko', () => {
   assert.equal(I18n.t('nonExistentKey', {}, 'en'), 'nonExistentKey');
 });
 
-test('getDefaultAiPrompt and isDefaultAiPrompt work for all supported languages', () => {
-  const jaPrompt = I18n.getDefaultAiPrompt('ja');
-  const enPrompt = I18n.getDefaultAiPrompt('en');
-  const koPrompt = I18n.getDefaultAiPrompt('ko');
-
-  assert.ok(jaPrompt.length > 0);
-  assert.ok(enPrompt.length > 0);
-  assert.ok(koPrompt.length > 0);
-
-  assert.equal(I18n.isDefaultAiPrompt(''), true);
-  assert.equal(I18n.isDefaultAiPrompt(jaPrompt), true);
-  assert.equal(I18n.isDefaultAiPrompt(enPrompt), true);
-  assert.equal(I18n.isDefaultAiPrompt(koPrompt), true);
-  assert.equal(
-    I18n.isDefaultAiPrompt(
-      'この音声で流れている曲名とアーティスト名を教えてください。確信度が低い場合は候補をいくつか挙げてください。'
-    ),
-    true
-  );
-  assert.equal(
-    I18n.isDefaultAiPrompt(
-      'Please identify the song title and artist playing in this audio clip. If you are not sure, please list a few likely candidates.'
-    ),
-    true
-  );
-  assert.equal(
-    I18n.isDefaultAiPrompt(
-      '이 오디오에서 재생 중인 곡 제목과 아티스트를 알려주세요. 확실하지 않다면 가능성이 높은 후보를 몇 가지 알려주세요.'
-    ),
-    true
-  );
-  assert.equal(I18n.isDefaultAiPrompt('Custom user prompt'), false);
-});
-
 test('Chrome _locales/{ja,en,ko}/messages.json exist and share valid non-empty keys', () => {
   const localesRoot = path.join(__dirname, '..', '_locales');
   const loaded = {};
