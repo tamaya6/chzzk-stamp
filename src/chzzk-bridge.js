@@ -5,11 +5,10 @@
   const I18n = root.ChzzkStamp && root.ChzzkStamp.I18n;
   const Storage = root.ChzzkStamp && root.ChzzkStamp.Storage;
 
-  const CONTROL_BAR_SELECTORS = [
-    '.pzp-pc__bottom-buttons-right',
-    '.pzp-pc__bottom-buttons-left',
-    '[class*="pzp-pc__bottom-buttons"]'
-  ];
+  const RIGHT_BAR_SELECTOR = '.pzp-pc__bottom-buttons-right, .pzp-bottom-buttons-right';
+  const NATIVE_ANCHOR_SELECTOR =
+    '.pzp-pc-setting-button, .pzp-pc-viewmode-button, .pzp-pc-fullscreen-button';
+  const PLAYER_BTN_SELECTOR = '[data-chzzk-stamp-btn="true"]';
 
   const TITLE_SELECTORS = [
     '[class*="video_information_title"]',
@@ -40,7 +39,7 @@
 
       this.urlCallbacks = new Set();
       this.detailCallbacks = new Set();
-      this.buttonHandlers = { onLeftClick: null, onRightClick: null };
+      this.buttonHandlers = { onLeftClick: null, onRightClick: null, isActive: null };
 
       this._started = false;
       this._historyPatched = false;
@@ -49,10 +48,8 @@
       this._liveRefreshTimer = null;
       this._observer = null;
       this._bodyEnsureTimer = null;
-      this._visibilityObserver = null;
-      this._visibilityRafId = null;
-      this._visibilityEventsRoot = null;
-      this._onPlayerActivity = null;
+      this._observedRightBar = null;
+      this._rightBarObserver = null;
     }
 
     start(buttonHandlers) {
@@ -85,7 +82,9 @@
           this.stop();
           return;
         }
-        if (this._bodyEnsureTimer) return;
+        if ((this._observedRightBar && this._observedRightBar.isConnected) || this._bodyEnsureTimer) {
+          return;
+        }
         this._bodyEnsureTimer = setTimeout(() => {
           this._bodyEnsureTimer = null;
           this.ensurePlayerButton();
@@ -125,7 +124,7 @@
         this._observer.disconnect();
         this._observer = null;
       }
-      this._detachVisibilityListeners();
+      this._detachRightBarObserver();
     }
 
     onUrlChange(cb) {
@@ -462,155 +461,68 @@
       return (document.title || '').replace(/\s*-\s*치지직.*$/i, '').trim() || 'CHZZK';
     }
 
-    ensurePzpStyle() {
-      if (document.getElementById('chzzk-stamp-pzp-style')) return;
-      const style = document.createElement('style');
-      style.id = 'chzzk-stamp-pzp-style';
-      style.textContent = [
-        '.chzzk-stamp-pzp-btn {',
-        '  display: inline-flex;',
-        '  align-items: center;',
-        '  justify-content: center;',
-        '  width: 36px;',
-        '  height: 36px;',
-        '  padding: 0;',
-        '  margin: 0 2px;',
-        '  background: transparent;',
-        '  border: none;',
-        '  border-radius: 6px;',
-        '  color: #00FFA3;',
-        '  cursor: pointer;',
-        '  transition: transform 0.12s ease, background-color 0.12s ease;',
-        '  vertical-align: middle;',
-        '}',
-        '.chzzk-stamp-pzp-btn:hover {',
-        '  background-color: rgba(0, 255, 163, 0.14);',
-        '  transform: scale(1.08);',
-        '}',
-        '.chzzk-stamp-pzp-btn.chzzk-stamp-pzp-hidden {',
-        '  display: none !important;',
-        '}'
-      ].join('\n');
-      (document.head || document.documentElement).appendChild(style);
+    _detachRightBarObserver() {
+      if (this._rightBarObserver) {
+        this._rightBarObserver.disconnect();
+        this._rightBarObserver = null;
+      }
+      this._observedRightBar = null;
     }
 
-    _isElementVisible(el) {
-      if (!el) return false;
-      const style = getComputedStyle(el);
-      if (style.display === 'none' || style.visibility === 'hidden' || parseFloat(style.opacity) < 0.05) {
-        return false;
-      }
-      if (el.offsetParent === null && style.position !== 'fixed') {
-        return false;
-      }
-      const rect = el.getBoundingClientRect();
-      return rect.width > 0 && rect.height > 0;
+    _applyButtonState(btn, active) {
+      const isActive = Boolean(active);
+      const color = isActive ? '#00ffa3' : '#ffffff';
+      btn.style.color = color;
+
+      const icon = btn.querySelector('.pzp-ui-icon');
+      if (icon) icon.style.color = color;
+
+      const svg = btn.querySelector('svg');
+      if (svg) svg.setAttribute('fill', color);
+
+      btn.setAttribute('aria-pressed', String(isActive));
     }
 
-    _syncButtonVisibility(btn) {
-      if (!btn || !btn.parentElement) return;
-      const container = btn.parentElement;
-      const siblings = Array.from(container.querySelectorAll('button:not([data-chzzk-stamp-btn])'));
-      if (siblings.length === 0) {
-        btn.classList.remove('chzzk-stamp-pzp-hidden');
-        return;
+    setButtonActive(active) {
+      const btn = document.querySelector(PLAYER_BTN_SELECTOR);
+      if (btn) {
+        this._applyButtonState(btn, active);
       }
-
-      const anyVisible = siblings.some((el) => this._isElementVisible(el));
-      btn.classList.toggle('chzzk-stamp-pzp-hidden', !anyVisible);
     }
 
-    _detachVisibilityListeners() {
-      if (this._visibilityObserver) {
-        this._visibilityObserver.disconnect();
-        this._visibilityObserver = null;
-      }
-      if (this._visibilityRafId !== null) {
-        cancelAnimationFrame(this._visibilityRafId);
-        this._visibilityRafId = null;
-      }
-      if (this._visibilityEventsRoot && this._onPlayerActivity) {
-        this._visibilityEventsRoot.removeEventListener('mousemove', this._onPlayerActivity);
-        this._visibilityEventsRoot.removeEventListener('mouseleave', this._onPlayerActivity);
-      }
-      this._visibilityEventsRoot = null;
-      this._onPlayerActivity = null;
+    _applyButtonLabels(btn) {
+      const label = I18n ? I18n.t('pzpBtnAria') : 'ChzzkStamp';
+      btn.setAttribute('aria-label', label);
+
+      const tooltip = btn.querySelector('.pzp-button__tooltip');
+      if (tooltip) tooltip.textContent = label;
     }
 
-    _attachVisibilityObserver(container, btn) {
-      this._detachVisibilityListeners();
-      const playerRoot =
-        container.closest('.pzp-pc') ||
-        container.closest('[class*="pzp"]') ||
-        container.parentElement;
-      if (!playerRoot) return;
-
-      const scheduleSync = () => {
-        if (this._visibilityRafId !== null) return;
-        this._visibilityRafId = requestAnimationFrame(() => {
-          this._visibilityRafId = null;
-          this._syncButtonVisibility(btn);
-        });
-      };
-
-      this._visibilityObserver = new MutationObserver(scheduleSync);
-      this._visibilityObserver.observe(playerRoot, {
-        attributes: true,
-        attributeFilter: ['class', 'style'],
-        subtree: true
-      });
-
-      this._onPlayerActivity = scheduleSync;
-      this._visibilityEventsRoot = playerRoot;
-      playerRoot.addEventListener('mousemove', this._onPlayerActivity, { passive: true });
-      playerRoot.addEventListener('mouseleave', this._onPlayerActivity, { passive: true });
+    _isButtonActive() {
+      return Boolean(
+        this.buttonHandlers &&
+          typeof this.buttonHandlers.isActive === 'function' &&
+          this.buttonHandlers.isActive()
+      );
     }
 
-    ensurePlayerButton() {
-      if (!this._isContextValid()) {
-        this.stop();
-        return false;
-      }
-      if (this.pageInfo.type === 'other') {
-        const existing = document.querySelector('[data-chzzk-stamp-btn="true"]');
-        if (existing) existing.remove();
-        this._detachVisibilityListeners();
-        return false;
-      }
-
-      const existingBtn = document.querySelector('[data-chzzk-stamp-btn="true"]');
-      if (existingBtn) {
-        this._syncButtonVisibility(existingBtn);
-        return true;
-      }
-
-      let container = null;
-      let isRightGroup = false;
-      for (const selector of CONTROL_BAR_SELECTORS) {
-        const found = document.querySelector(selector);
-        if (found) {
-          container = found;
-          isRightGroup = selector.includes('right');
-          break;
-        }
-      }
-      if (!container) {
-        return false;
-      }
-
-      this.ensurePzpStyle();
-
+    _createPlayerButton() {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'pzp-button pzp-pc-ui-button chzzk-stamp-pzp-btn';
+      btn.className = 'pzp-pc__setting-button pzp-button pzp-pc-ui-button';
       btn.setAttribute('data-chzzk-stamp-btn', 'true');
-      btn.setAttribute('aria-label', I18n ? I18n.t('pzpBtnAria') : 'ChzzkStamp');
-      btn.title = I18n ? I18n.t('pzpBtnTitle') : 'ChzzkStamp';
 
-      btn.innerHTML =
-        '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true">' +
-        '<path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>' +
-        '</svg>';
+      btn.innerHTML = [
+        '<span class="pzp-button__tooltip pzp-button__tooltip--top"></span>',
+        '<span class="pzp-ui-icon" style="display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;">',
+        '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">',
+        '<path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"></path>',
+        '</svg>',
+        '</span>'
+      ].join('');
+
+      this._applyButtonLabels(btn);
+      this._applyButtonState(btn, this._isButtonActive());
 
       btn.addEventListener('click', (e) => {
         e.preventDefault();
@@ -628,22 +540,64 @@
         }
       });
 
-      if (isRightGroup && container.firstChild) {
-        container.insertBefore(btn, container.firstChild);
-      } else {
-        container.appendChild(btn);
+      return btn;
+    }
+
+    _syncButtonInRightBar(rightBar) {
+      const anchor = rightBar.querySelector(NATIVE_ANCHOR_SELECTOR);
+      const existing = document.querySelector(PLAYER_BTN_SELECTOR);
+
+      if (!anchor) {
+        if (existing) existing.remove();
+        return false;
       }
 
-      this._syncButtonVisibility(btn);
-      this._attachVisibilityObserver(container, btn);
+      const btn = existing || this._createPlayerButton();
+      this._applyButtonState(btn, this._isButtonActive());
+
+      // Insert only when not already in rightBar to avoid reorder loops with other extensions
+      if (!rightBar.contains(btn)) {
+        anchor.before(btn);
+      }
       return true;
     }
 
+    ensurePlayerButton() {
+      if (!this._isContextValid()) {
+        this.stop();
+        return false;
+      }
+      if (this.pageInfo.type === 'other') {
+        const existing = document.querySelector(PLAYER_BTN_SELECTOR);
+        if (existing) existing.remove();
+        this._detachRightBarObserver();
+        return false;
+      }
+
+      const rightBar = document.querySelector(RIGHT_BAR_SELECTOR);
+      if (!rightBar) {
+        const existing = document.querySelector(PLAYER_BTN_SELECTOR);
+        if (existing) existing.remove();
+        this._detachRightBarObserver();
+        return false;
+      }
+
+      if (rightBar !== this._observedRightBar) {
+        this._detachRightBarObserver();
+        this._observedRightBar = rightBar;
+        this._rightBarObserver = new MutationObserver(() => {
+          this._syncButtonInRightBar(rightBar);
+        });
+        this._rightBarObserver.observe(rightBar, { childList: true });
+      }
+
+      return this._syncButtonInRightBar(rightBar);
+    }
+
     updateButtonLabels() {
-      const btn = document.querySelector('[data-chzzk-stamp-btn="true"]');
+      const btn = document.querySelector(PLAYER_BTN_SELECTOR);
       if (!btn || !I18n) return;
-      btn.setAttribute('aria-label', I18n.t('pzpBtnAria'));
-      btn.title = I18n.t('pzpBtnTitle');
+      this._applyButtonLabels(btn);
     }
   }
 

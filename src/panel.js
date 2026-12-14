@@ -708,6 +708,9 @@
           } catch (_) {}
         }, 30);
       }
+      if (this.handlers.onOpenChange) {
+        this.handlers.onOpenChange(this.isOpen);
+      }
       if (shouldNotify && this.handlers.onSettingsChange) {
         this.handlers.onSettingsChange({ panelOpen: this.isOpen });
       }

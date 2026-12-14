@@ -252,6 +252,9 @@
       onLanguageChange: () => {
         bridge.updateButtonLabels();
       },
+      onOpenChange: (isOpen) => {
+        bridge.setButtonActive(isOpen);
+      },
       onSettingsChange: (partial) => {
         saveSettingsSafe(partial);
       }
@@ -321,7 +324,8 @@
 
     bridge.start({
       onLeftClick: () => panel.toggleOpen(),
-      onRightClick: () => triggerStamp(false)
+      onRightClick: () => triggerStamp(false),
+      isActive: () => Boolean(panel && panel.isOpen)
     });
 
     await loadMemoForCurrentPage({ carryTextIfMigrating: false });

@@ -71,3 +71,15 @@ test('panel.js single-element class selectors match exactly one element in PANEL
     assert.equal(matches.length, 1, `Selector ${sel} matched ${matches.length} elements`);
   }
 });
+
+test('chzzk-bridge.js uses native PZP player button structure without custom visibility style', () => {
+  const bridgeSrc = fs.readFileSync(path.join(ROOT, 'src', 'chzzk-bridge.js'), 'utf8');
+  assert.equal(bridgeSrc.includes('chzzk-stamp-pzp-style'), false);
+  assert.equal(bridgeSrc.includes('chzzk-stamp-pzp-hidden'), false);
+  assert.ok(bridgeSrc.includes('pzp-pc__setting-button pzp-button pzp-pc-ui-button'));
+  assert.ok(bridgeSrc.includes('pzp-button__tooltip'));
+  assert.ok(bridgeSrc.includes('pzp-ui-icon'));
+  assert.ok(bridgeSrc.includes("svg.setAttribute('fill', color)"));
+  assert.ok(bridgeSrc.includes('!rightBar.contains(btn)'));
+  assert.ok(bridgeSrc.includes('anchor.before(btn)'));
+});
