@@ -14,7 +14,7 @@ A Chrome extension (Manifest V3) for **CHZZK (치지직)** that makes it easy to
   - Shift all timestamps at once from the footer's `⏱ Shift All` popover (useful when transitioning from live to VOD)
 - **1-second fine-tuning & click-to-seek preview**:
   - Adjust the cursor line's timestamp by `Line -1s` / `Line +1s`
-  - Switch to the `Preview` tab to see preview-only track numbers (`01`, `02`, ... — not copied to clipboard), adjust each line `-1s` / `+1s`, or click any timestamp to seek directly on VODs and clips
+  - Switch to the `Preview` tab to see preview-only track numbers (`01`, `02`, ... — not copied to clipboard), double-click any timestamp row's title/note to edit it inline (`Enter` or blur to save, `Esc` to cancel), adjust each line `-1s` / `+1s`, or click any timestamp to seek directly on VODs and clips
 - **Setlist header presets (`🎵 Setlist`)**:
   - Save up to 5 custom setlist headers (e.g. `♫SETLIST♫`, one per streamer/VTuber) and prepend the selected header with a blank line to the top of your memo with one click (prevents duplicate insertion)
 - **Time format options (`Auto / H:MM:SS / HH:MM:SS`)**:

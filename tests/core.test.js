@@ -302,3 +302,35 @@ test('prependHeader prepends header with blank line and prevents duplicates', ()
     alreadyPresent: false
   });
 });
+
+test('updateLineLabel updates timestamp line label with single space and ignores non-timestamp lines', () => {
+  assert.deepEqual(Core.updateLineLabel('0:30:46 ', 0, 'Artist - Song'), {
+    text: '0:30:46 Artist - Song',
+    changed: true
+  });
+
+  assert.deepEqual(Core.updateLineLabel('0:30:46  Old Title\n1:00:00 Second', 0, 'New Title'), {
+    text: '0:30:46 New Title\n1:00:00 Second',
+    changed: true
+  });
+
+  assert.deepEqual(Core.updateLineLabel('0:30:46 Old Title', 0, '   '), {
+    text: '0:30:46 ',
+    changed: true
+  });
+
+  assert.deepEqual(Core.updateLineLabel('0:30:46 Title', 0, 'Line1\nLine2'), {
+    text: '0:30:46 Line1 Line2',
+    changed: true
+  });
+
+  assert.deepEqual(Core.updateLineLabel('♫SETLIST♫\n0:30:46 Title', 0, 'Other'), {
+    text: '♫SETLIST♫\n0:30:46 Title',
+    changed: false
+  });
+
+  assert.deepEqual(Core.updateLineLabel('0:30:46 Title', 5, 'X'), {
+    text: '0:30:46 Title',
+    changed: false
+  });
+});

@@ -33,6 +33,7 @@
       this.panelPos = { right: 24, bottom: 80 };
       this.panelSize = { width: 340, height: 420 };
       this._confirmCallback = null;
+      this._activePreviewEditor = null;
       this._copyResetTimer = null;
       this._toastTimer = null;
       this._clockTimer = null;
@@ -777,6 +778,7 @@
     }
 
     setText(text) {
+      this._discardActivePreviewEdit();
       this.els.textarea.value = typeof text === 'string' ? text : '';
       if (this.activeTab === 'preview') {
         this.renderPreview();
@@ -788,6 +790,7 @@
     }
 
     insertTimestamp(seconds) {
+      this._commitActivePreviewEdit();
       const ts = Core.formatTimestamp(seconds, this.getFormatOptions());
       const ta = this.els.textarea;
       const cursor = typeof ta.selectionStart === 'number' ? ta.selectionStart : ta.value.length;
@@ -853,7 +856,9 @@
     }
 
     renderPreview() {
+      this._discardActivePreviewEdit();
       const container = this.els.preview;
+      const prevScrollTop = container.scrollTop;
       container.innerHTML = '';
       const lines = Core.parseMemoLines(this.els.textarea.value);
       const nonEmpty = lines.filter((l) => l.raw.trim() !== '');
@@ -892,9 +897,13 @@
           row.appendChild(tsBtn);
 
           const labelSpan = document.createElement('span');
-          labelSpan.className = 'cs-preview-label';
+          labelSpan.className = 'cs-preview-label editable';
           labelSpan.textContent = item.label || t('previewNoLabel');
+          labelSpan.title = t('previewEditTitle');
           if (!item.label) labelSpan.style.color = '#6c757d';
+          labelSpan.addEventListener('dblclick', () => {
+            this._startInlinePreviewEdit(row, labelSpan, item);
+          });
           row.appendChild(labelSpan);
 
           const adj = document.createElement('div');
@@ -922,6 +931,87 @@
         }
 
         container.appendChild(row);
+      }
+      container.scrollTop = prevScrollTop;
+    }
+
+    _commitActivePreviewEdit() {
+      if (this._activePreviewEditor) {
+        this._activePreviewEditor.commit({ rerender: false });
+      }
+    }
+
+    _discardActivePreviewEdit() {
+      if (this._activePreviewEditor) {
+        this._activePreviewEditor.discard();
+      }
+    }
+
+    _startInlinePreviewEdit(row, labelSpan, item) {
+      if (!row || !labelSpan || row.querySelector('.cs-preview-edit-input')) return;
+      this._discardActivePreviewEdit();
+
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.className = 'cs-preview-edit-input';
+      input.value = item.label || '';
+      input.placeholder = t('previewEditPlaceholder');
+
+      let finished = false;
+      const clearEditorRef = () => {
+        if (this._activePreviewEditor === editor) {
+          this._activePreviewEditor = null;
+        }
+      };
+      const commit = (opts) => {
+        if (finished) return;
+        finished = true;
+        clearEditorRef();
+        const res = Core.updateLineLabel(this.els.textarea.value, item.lineIndex, input.value);
+        if (res.changed) {
+          this.els.textarea.value = res.text;
+          this.setStatusKey('statusEditing', false);
+          if (this.handlers.onTextChange) {
+            this.handlers.onTextChange(res.text);
+          }
+        }
+        if (!opts || opts.rerender !== false) {
+          this.renderPreview();
+        }
+      };
+      const cancel = () => {
+        if (finished) return;
+        finished = true;
+        clearEditorRef();
+        this.renderPreview();
+      };
+      const discard = () => {
+        if (finished) return;
+        finished = true;
+        clearEditorRef();
+      };
+      const editor = { commit, cancel, discard };
+      this._activePreviewEditor = editor;
+
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) {
+          e.preventDefault();
+          e.stopPropagation();
+          commit();
+          return;
+        }
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          e.stopPropagation();
+          cancel();
+        }
+      });
+      input.addEventListener('blur', () => commit());
+
+      row.replaceChild(input, labelSpan);
+      input.focus();
+      if (input.value) {
+        input.select();
       }
     }
 

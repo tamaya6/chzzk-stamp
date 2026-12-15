@@ -261,6 +261,40 @@
   }
 
   /**
+   * Update the label text of a specific timestamped line using a single separating space.
+   * Non-timestamp lines and invalid line indices are ignored.
+   * @param {string} text
+   * @param {number} lineIndex
+   * @param {string} nextLabel
+   * @returns {{ text: string, changed: boolean }}
+   */
+  function updateLineLabel(text, lineIndex, nextLabel) {
+    const src = typeof text === 'string' ? text : '';
+    const lines = src.split('\n');
+    const idx = Number.isInteger(lineIndex) ? lineIndex : -1;
+    if (idx < 0 || idx >= lines.length) {
+      return { text: src, changed: false };
+    }
+
+    const oldLine = lines[idx];
+    const match = LINE_TIMESTAMP_REGEX.exec(oldLine);
+    if (!match || parseTimestampToSeconds(match[2]) === null) {
+      return { text: src, changed: false };
+    }
+
+    const leadingWs = match[1];
+    const ts = match[2];
+    const cleanLabel =
+      typeof nextLabel === 'string' ? nextLabel.replace(/[\r\n]+/g, ' ').trim() : '';
+    const newLine = cleanLabel ? `${leadingWs}${ts} ${cleanLabel}` : `${leadingWs}${ts} `;
+    if (newLine === oldLine) {
+      return { text: src, changed: false };
+    }
+    lines[idx] = newLine;
+    return { text: lines.join('\n'), changed: true };
+  }
+
+  /**
    * Insert a timestamp stamp at or below the current cursor line.
    * If current line is empty/whitespace, replaces that line's content with timestamp + suffix.
    * Otherwise inserts on a new line right after the current line.
@@ -453,6 +487,7 @@
     extractClockFromText,
     adjustLineTimestamp,
     shiftAllTimestamps,
+    updateLineLabel,
     insertStampAtCursor,
     prependHeader,
     parseMemoLines,

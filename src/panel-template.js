@@ -418,6 +418,27 @@
       color: #e9ecef;
       word-break: break-word;
     }
+    .cs-preview-label.editable {
+      cursor: text;
+      border-radius: 4px;
+      padding: 1px 4px;
+      margin: -1px -4px;
+    }
+    .cs-preview-label.editable:hover {
+      background: rgba(255, 255, 255, 0.06);
+    }
+    .cs-preview-edit-input {
+      flex: 1;
+      min-width: 0;
+      background: #141517;
+      color: #f1f3f5;
+      border: 1px solid #00FFA3;
+      border-radius: 4px;
+      padding: 2px 6px;
+      font-size: 12px;
+      font-family: inherit;
+      outline: none;
+    }
     .cs-preview-adj {
       display: flex;
       gap: 2px;
