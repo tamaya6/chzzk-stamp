@@ -1,5 +1,7 @@
 # ChzzkStamp
 
+[![CodeQL](https://github.com/tamaya6/chzzk-stamp/actions/workflows/github-code-scanning/codeql/badge.svg)](https://github.com/tamaya6/chzzk-stamp/actions/workflows/github-code-scanning/codeql)
+
 A Chrome extension (Manifest V3) for **CHZZK (치지직)** that makes it easy to create timestamp notes and capture short audio clips on both live streams (real-time and DVR time-shift) and VODs.
 
 ## Features
