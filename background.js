@@ -147,6 +147,14 @@ async function ensureOffscreenDocument() {
   }
 }
 
+async function closeOffscreenDocument() {
+  try {
+    if (await hasOffscreenDocument()) {
+      await chrome.offscreen.closeDocument();
+    }
+  } catch (_) {}
+}
+
 async function downloadAudioUrl(dataUrl, filename) {
   if (!isSafeAudioDataUrl(dataUrl) || !isSafeAudioFilename(filename)) {
     return { ok: false, error: 'Invalid audio download payload' };
@@ -192,8 +200,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           timestampStr: typeof message.timestampStr === 'string' ? message.timestampStr : '',
           lang: typeof message.lang === 'string' ? message.lang : ''
         });
+        if (!res || !res.ok) {
+          await closeOffscreenDocument();
+        }
         sendResponse(res || { ok: false, error: 'No response from offscreen' });
       } catch (err) {
+        await closeOffscreenDocument();
         sendResponse({ ok: false, error: err && err.message ? err.message : String(err) });
       }
     })();
@@ -233,6 +245,26 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         });
       } catch (err) {
         sendResponse({ ok: false, error: err && err.message ? err.message : String(err) });
+      } finally {
+        await closeOffscreenDocument();
+      }
+    })();
+    return true;
+  }
+
+  if (message.type === 'OFFSCREEN_RECORDING_ENDED') {
+    if (!isExtensionPageSender(sender)) {
+      sendResponse({ ok: false, error: 'Unauthorized sender' });
+      return false;
+    }
+    (async () => {
+      try {
+        if (message.dataUrl && message.filename) {
+          await downloadAudioUrl(message.dataUrl, message.filename);
+        }
+      } finally {
+        await closeOffscreenDocument();
+        sendResponse({ ok: true });
       }
     })();
     return true;

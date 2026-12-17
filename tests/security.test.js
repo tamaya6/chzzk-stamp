@@ -83,3 +83,74 @@ test('chzzk-bridge.js uses native PZP player button structure without custom vis
   assert.ok(bridgeSrc.includes('!rightBar.contains(btn)'));
   assert.ok(bridgeSrc.includes('anchor.before(btn)'));
 });
+
+test('popup avoids unused audio-utils script and uses parallel init and paginated rendering', () => {
+  const popupHtml = fs.readFileSync(path.join(ROOT, 'popup', 'popup.html'), 'utf8');
+  const popupJs = fs.readFileSync(path.join(ROOT, 'popup', 'popup.js'), 'utf8');
+  assert.equal(popupHtml.includes('audio-utils.js'), false);
+  assert.ok(popupJs.includes('getSettingsAndMemos'));
+  assert.ok(popupJs.includes('createDocumentFragment'));
+  assert.ok(popupJs.includes('MEMO_PAGE_SIZE'));
+  assert.ok(popupJs.includes('Promise.allSettled'));
+});
+
+test('Storage.saveSettings serializes concurrent updates without losing fields', async () => {
+  const vm = require('node:vm');
+  let stored = {};
+  const sandbox = {
+    chrome: {
+      runtime: { id: 'test-ext-id' },
+      storage: {
+        local: {
+          async get(key) {
+            await new Promise((r) => setTimeout(r, 10));
+            if (key === null) return { ...stored };
+            return { [key]: stored[key] };
+          },
+          async set(obj) {
+            await new Promise((r) => setTimeout(r, 10));
+            stored = { ...stored, ...obj };
+          }
+        }
+      }
+    },
+    ChzzkStamp: {}
+  };
+  sandbox.globalThis = sandbox;
+  const storageSrc = fs.readFileSync(path.join(ROOT, 'src', 'storage.js'), 'utf8');
+  vm.runInNewContext(storageSrc, sandbox);
+  const { Storage } = sandbox.ChzzkStamp;
+
+  await Promise.all([
+    Storage.saveSettings({ language: 'ja' }),
+    Storage.saveSettings({ panelOpen: true })
+  ]);
+
+  const saved = await Storage.getSettings();
+  assert.equal(saved.language, 'ja');
+  assert.equal(saved.panelOpen, true);
+});
+
+test('performance and stability guards exist across background, offscreen, bridge, panel, and content', () => {
+  const bg = fs.readFileSync(path.join(ROOT, 'background.js'), 'utf8');
+  assert.ok(bg.includes('closeOffscreenDocument'));
+  assert.ok(bg.includes('chrome.offscreen.closeDocument'));
+  assert.ok(bg.includes('OFFSCREEN_RECORDING_ENDED'));
+
+  const off = fs.readFileSync(path.join(ROOT, 'offscreen', 'offscreen.js'), 'utf8');
+  assert.ok(off.includes('track.onended'));
+  assert.ok(off.includes('OFFSCREEN_RECORDING_ENDED'));
+
+  const bridge = fs.readFileSync(path.join(ROOT, 'src', 'chzzk-bridge.js'), 'utf8');
+  assert.ok(bridge.includes('_stopBodyObserver'));
+  assert.ok(bridge.includes('_startBodyObserver'));
+  assert.ok(bridge.includes('document.hidden'));
+
+  const panel = fs.readFileSync(path.join(ROOT, 'src', 'panel.js'), 'utf8');
+  assert.ok(panel.includes('_syncClockLoop'));
+  assert.ok(panel.includes("removeEventListener('mousemove'"));
+
+  const content = fs.readFileSync(path.join(ROOT, 'src', 'content.js'), 'utf8');
+  assert.ok(content.includes('flushPendingMemo'));
+  assert.ok(content.includes('visibilitychange'));
+});

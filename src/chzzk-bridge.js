@@ -47,9 +47,41 @@
       this._buttonEnsureTimer = null;
       this._liveRefreshTimer = null;
       this._observer = null;
+      this._bodyObserverActive = false;
       this._bodyEnsureTimer = null;
       this._observedRightBar = null;
       this._rightBarObserver = null;
+      this._onVisibilityChange = null;
+    }
+
+    _startBodyObserver() {
+      if (!this._started || this._bodyObserverActive || !document.body) return;
+      if (!this._observer) {
+        this._observer = new MutationObserver(() => {
+          if (!this._isContextValid()) {
+            this.stop();
+            return;
+          }
+          if ((this._observedRightBar && this._observedRightBar.isConnected) || this._bodyEnsureTimer) {
+            return;
+          }
+          this._bodyEnsureTimer = setTimeout(() => {
+            this._bodyEnsureTimer = null;
+            this.ensurePlayerButton();
+          }, 200);
+        });
+      }
+      this._observer.observe(document.body, { childList: true, subtree: true });
+      this._bodyObserverActive = true;
+    }
+
+    _stopBodyObserver() {
+      clearTimeout(this._bodyEnsureTimer);
+      this._bodyEnsureTimer = null;
+      if (this._observer) {
+        this._observer.disconnect();
+      }
+      this._bodyObserverActive = false;
     }
 
     start(buttonHandlers) {
@@ -65,8 +97,22 @@
       this._patchHistory();
       window.addEventListener('popstate', () => this._checkUrlChange());
 
-      this._urlCheckTimer = setInterval(() => this._checkUrlChange(), 500);
-      this._buttonEnsureTimer = setInterval(() => this.ensurePlayerButton(), 1500);
+      this._urlCheckTimer = setInterval(() => {
+        if (!document.hidden) {
+          this._checkUrlChange();
+        }
+      }, 500);
+      this._buttonEnsureTimer = setInterval(() => {
+        if (document.hidden) return;
+        if (
+          this._observedRightBar &&
+          this._observedRightBar.isConnected &&
+          document.querySelector(PLAYER_BTN_SELECTOR)
+        ) {
+          return;
+        }
+        this.ensurePlayerButton();
+      }, 1500);
       this._liveRefreshTimer = setInterval(() => {
         if (!this._isContextValid()) {
           this.stop();
@@ -77,22 +123,13 @@
         }
       }, 60000);
 
-      this._observer = new MutationObserver(() => {
-        if (!this._isContextValid()) {
-          this.stop();
-          return;
-        }
-        if ((this._observedRightBar && this._observedRightBar.isConnected) || this._bodyEnsureTimer) {
-          return;
-        }
-        this._bodyEnsureTimer = setTimeout(() => {
-          this._bodyEnsureTimer = null;
+      this._onVisibilityChange = () => {
+        if (!document.hidden && this._started) {
+          this._checkUrlChange();
           this.ensurePlayerButton();
-        }, 200);
-      });
-      if (document.body) {
-        this._observer.observe(document.body, { childList: true, subtree: true });
-      }
+        }
+      };
+      document.addEventListener('visibilitychange', this._onVisibilityChange);
 
       this.ensurePlayerButton();
       this.refreshDetails({ force: true });
@@ -115,16 +152,16 @@
       clearInterval(this._urlCheckTimer);
       clearInterval(this._buttonEnsureTimer);
       clearInterval(this._liveRefreshTimer);
-      clearTimeout(this._bodyEnsureTimer);
       this._urlCheckTimer = null;
       this._buttonEnsureTimer = null;
       this._liveRefreshTimer = null;
-      this._bodyEnsureTimer = null;
-      if (this._observer) {
-        this._observer.disconnect();
-        this._observer = null;
-      }
+      this._stopBodyObserver();
+      this._observer = null;
       this._detachRightBarObserver();
+      if (this._onVisibilityChange) {
+        document.removeEventListener('visibilitychange', this._onVisibilityChange);
+        this._onVisibilityChange = null;
+      }
     }
 
     onUrlChange(cb) {
@@ -571,6 +608,7 @@
         const existing = document.querySelector(PLAYER_BTN_SELECTOR);
         if (existing) existing.remove();
         this._detachRightBarObserver();
+        this._stopBodyObserver();
         return false;
       }
 
@@ -579,6 +617,7 @@
         const existing = document.querySelector(PLAYER_BTN_SELECTOR);
         if (existing) existing.remove();
         this._detachRightBarObserver();
+        this._startBodyObserver();
         return false;
       }
 
@@ -590,6 +629,7 @@
         });
         this._rightBarObserver.observe(rightBar, { childList: true });
       }
+      this._stopBodyObserver();
 
       return this._syncButtonInRightBar(rightBar);
     }

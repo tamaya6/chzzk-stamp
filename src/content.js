@@ -18,6 +18,7 @@
   let currentPageUrl = location.href;
   let saveTimer = null;
   let lastShortcutAt = 0;
+  let stoppingRecording = false;
 
   function captureCurrentPageMeta() {
     currentPageTitle = bridge.getTitle();
@@ -80,6 +81,16 @@
       saveTimer = null;
       persistCurrentMemo(text);
     }, 300);
+  }
+
+  function flushPendingMemo() {
+    if (saveTimer !== null) {
+      clearTimeout(saveTimer);
+      saveTimer = null;
+      if (currentKey && Storage.isExtensionContextValid()) {
+        persistCurrentMemo(panel.getText());
+      }
+    }
   }
 
   async function loadMemoForCurrentPage(options) {
@@ -169,12 +180,61 @@
     setTimeout(() => URL.revokeObjectURL(url), 10000);
   }
 
+  async function stopRecordingAndSave(reason) {
+    if (stoppingRecording || !recorder || !recorder.isRecording()) {
+      return { ok: false, error: 'Not recording' };
+    }
+    stoppingRecording = true;
+    try {
+      clearInterval(recTimer);
+      recTimer = null;
+      panel.setRecordingState(false, 0);
+      panel.setStatusKey('statusConverting', false);
+
+      const stopped = await recorder.stop();
+      if (!stopped.ok) {
+        panel.setStatusKey('statusSaved', true);
+        panel.showToast(stopped.error || I18n.t('toastRecStopFailed'));
+        return stopped;
+      }
+
+      const filename = AudioUtils.buildRecordingFilename({
+        timestampStr: recordingStartTimestamp,
+        date: new Date(),
+        ext: stopped.ext
+      });
+      recordingStartTimestamp = '';
+
+      downloadBlobLocally(stopped.blob, filename);
+      panel.setRecordedAudio({
+        blob: stopped.blob,
+        filename,
+        isSilent: stopped.isSilent
+      });
+      panel.setStatusKey('statusSaved', true);
+
+      if (stopped.isSilent) {
+        panel.showToast(I18n.t('toastRecSilent'));
+      } else if (reason === 'limit') {
+        panel.showToast(I18n.t('toastRecLimitReached', { filename }));
+      } else {
+        panel.showToast(I18n.t('toastSavedFile', { filename }));
+      }
+      return { ok: true, recording: false, filename, isSilent: stopped.isSilent };
+    } finally {
+      stoppingRecording = false;
+    }
+  }
+
   async function toggleRecording() {
     if (!recorder) return { ok: false, error: 'Recorder unavailable' };
+    if (stoppingRecording) return { ok: false, error: 'Stopping recording' };
 
     if (!recorder.isRecording()) {
       const video = bridge.getVideoElement();
-      const res = recorder.start(video);
+      const res = recorder.start(video, {
+        onLimitReached: () => stopRecordingAndSave('limit')
+      });
       if (!res.ok) {
         panel.setOpen(true);
         panel.showToast(res.error);
@@ -194,39 +254,7 @@
       return { ok: true, recording: true };
     }
 
-    clearInterval(recTimer);
-    recTimer = null;
-    panel.setRecordingState(false, 0);
-    panel.setStatusKey('statusConverting', false);
-
-    const stopped = await recorder.stop();
-    if (!stopped.ok) {
-      panel.setStatusKey('statusSaved', true);
-      panel.showToast(stopped.error || I18n.t('toastRecStopFailed'));
-      return stopped;
-    }
-
-    const filename = AudioUtils.buildRecordingFilename({
-      timestampStr: recordingStartTimestamp,
-      date: new Date(),
-      ext: stopped.ext
-    });
-    recordingStartTimestamp = '';
-
-    downloadBlobLocally(stopped.blob, filename);
-    panel.setRecordedAudio({
-      blob: stopped.blob,
-      filename,
-      isSilent: stopped.isSilent
-    });
-    panel.setStatusKey('statusSaved', true);
-
-    if (stopped.isSilent) {
-      panel.showToast(I18n.t('toastRecSilent'));
-    } else {
-      panel.showToast(I18n.t('toastSavedFile', { filename }));
-    }
-    return { ok: true, recording: false, filename, isSilent: stopped.isSilent };
+    return stopRecordingAndSave('manual');
   }
 
   async function init() {
@@ -349,14 +377,23 @@
       true
     );
 
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        flushPendingMemo();
+      }
+    });
+
+    window.addEventListener('pagehide', () => {
+      flushPendingMemo();
+    });
+
     window.addEventListener('beforeunload', () => {
+      flushPendingMemo();
       if (recorder && recorder.isRecording()) {
         clearInterval(recTimer);
         recTimer = null;
+        recordingStartTimestamp = '';
         recorder.cancel();
-      }
-      if (currentKey && Storage.isExtensionContextValid() && panel.getText().trim() !== '') {
-        persistCurrentMemo(panel.getText());
       }
     });
 

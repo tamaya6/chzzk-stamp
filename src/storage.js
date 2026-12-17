@@ -10,6 +10,7 @@
   const SETLIST_SLOT_COUNT = 5;
   const MAX_SETLIST_HEADER_LENGTH = 500;
   const DEFAULT_SETLIST_HEADERS = ['♫SETLIST♫', '', '', '', ''];
+  let settingsWriteQueue = Promise.resolve();
 
   const DEFAULT_SETTINGS = {
     timeFormat: 'auto',
@@ -230,22 +231,56 @@
   }
 
   /**
+   * Get extension settings and all saved memos in a single storage read.
+   * @returns {Promise<{ settings: object, memos: Array<object> }>}
+   */
+  async function getSettingsAndMemos() {
+    const area = getStorageArea();
+    if (!area) {
+      return { settings: sanitizeSettings(null, DEFAULT_SETTINGS), memos: [] };
+    }
+    try {
+      const all = await area.get(null);
+      const saved = (all && all[SETTINGS_KEY]) || null;
+      const settings = sanitizeSettings(saved, DEFAULT_SETTINGS);
+      const memos = [];
+      for (const [key, val] of Object.entries(all || {})) {
+        if (isSafeMemoKey(key) && val && typeof val === 'object') {
+          memos.push(val);
+        }
+      }
+      memos.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+      return { settings, memos };
+    } catch (err) {
+      if (isContextInvalidatedError(err)) {
+        return { settings: sanitizeSettings(null, DEFAULT_SETTINGS), memos: [] };
+      }
+      throw err;
+    }
+  }
+
+  /**
    * Partially update extension settings (whitelisted fields only).
    * @param {object} partial
    * @returns {Promise<object>}
    */
-  async function saveSettings(partial) {
-    const current = await getSettings();
-    const next = sanitizeSettings(partial, current);
-    const area = getStorageArea();
-    if (area) {
-      try {
-        await area.set({ [SETTINGS_KEY]: next });
-      } catch (err) {
-        if (!isContextInvalidatedError(err)) throw err;
+  function saveSettings(partial) {
+    const run = async () => {
+      const current = await getSettings();
+      const next = sanitizeSettings(partial, current);
+      const area = getStorageArea();
+      if (area) {
+        try {
+          await area.set({ [SETTINGS_KEY]: next });
+        } catch (err) {
+          if (!isContextInvalidatedError(err)) throw err;
+        }
       }
-    }
-    return next;
+      return next;
+    };
+    const result = settingsWriteQueue.then(run, run);
+    settingsWriteQueue = result.catch(() => {});
+    return result;
   }
 
   root.ChzzkStamp = root.ChzzkStamp || {};
@@ -260,6 +295,7 @@
     deleteMemo,
     listMemos,
     getSettings,
+    getSettingsAndMemos,
     saveSettings
   };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -21,6 +21,9 @@
   const confirmOkBtn = document.getElementById('confirmOkBtn');
   const toastEl = document.getElementById('toast');
 
+  const MEMO_PAGE_SIZE = 20;
+  const IPC_TIMEOUT_MS = 5000;
+
   let activeTabId = null;
   let activeTimestampStr = '';
   let isTabRecording = false;
@@ -28,6 +31,8 @@
   let tabRecTimer = null;
   let toastTimer = null;
   let confirmCallback = null;
+  let cachedMemos = [];
+  let renderedCount = 0;
 
   function t(key, params) {
     return I18n ? I18n.t(key, params) : key;
@@ -121,18 +126,41 @@
     updateTabRecButton();
   }
 
-  async function syncTabRecordingState() {
-    try {
-      const state = await chrome.runtime.sendMessage({ type: 'GET_TAB_RECORDING_STATE' });
-      if (state && state.recording) {
-        isTabRecording = true;
-        tabRecStartedAt = state.startedAt || Date.now();
-        startTabRecTicker();
-      } else {
-        isTabRecording = false;
-        stopTabRecTicker();
-      }
-    } catch (_) {}
+  function withTimeout(promise, ms) {
+    return new Promise((resolve) => {
+      let settled = false;
+      const timer = setTimeout(() => {
+        if (!settled) {
+          settled = true;
+          resolve(null);
+        }
+      }, ms);
+      Promise.resolve(promise)
+        .then((val) => {
+          if (!settled) {
+            settled = true;
+            resolve(val);
+          }
+        })
+        .catch(() => {
+          if (!settled) {
+            settled = true;
+            resolve(null);
+          }
+        })
+        .finally(() => clearTimeout(timer));
+    });
+  }
+
+  function applyTabRecordingState(state) {
+    if (state && state.recording) {
+      isTabRecording = true;
+      tabRecStartedAt = state.startedAt || Date.now();
+      startTabRecTicker();
+    } else {
+      isTabRecording = false;
+      stopTabRecTicker();
+    }
   }
 
   async function initActiveTab() {
@@ -143,26 +171,157 @@
         return;
       }
       activeTabId = tab.id;
-      const status = await chrome.tabs.sendMessage(activeTabId, { type: 'GET_PAGE_STATUS' });
-      if (status && status.ok) {
-        activeSection.classList.remove('hidden');
-        applyBadge(activeBadge, status.mode);
-        activeTitle.textContent = status.title || 'CHZZK';
-        activeTimestampStr = status.currentFormatted || '';
-      }
-      await syncTabRecordingState();
+      const statusTask = withTimeout(
+        chrome.tabs.sendMessage(activeTabId, { type: 'GET_PAGE_STATUS' }),
+        IPC_TIMEOUT_MS
+      ).then((status) => {
+        if (status && status.ok) {
+          activeSection.classList.remove('hidden');
+          applyBadge(activeBadge, status.mode);
+          activeTitle.textContent = status.title || 'CHZZK';
+          activeTimestampStr = status.currentFormatted || '';
+        }
+      });
+
+      const recTask = withTimeout(
+        chrome.runtime.sendMessage({ type: 'GET_TAB_RECORDING_STATE' }),
+        IPC_TIMEOUT_MS
+      ).then((recState) => {
+        if (recState !== null) {
+          applyTabRecordingState(recState);
+        }
+      });
+
+      await Promise.allSettled([statusTask, recTask]);
     } catch (_) {
       // Tab might not have content script ready
     }
   }
 
-  async function renderMemos() {
-    const memos = await Storage.listMemos();
-    const nonEmpty = memos.filter((m) => m.text && m.text.trim() !== '');
-    memoCountEl.textContent = t('popupMemoCount', { count: nonEmpty.length });
-    memoListEl.innerHTML = '';
+  function summarizeMemoText(text) {
+    let lineCount = 0;
+    const previewLines = [];
+    let start = 0;
+    const len = text.length;
+    while (start <= len) {
+      const nl = text.indexOf('\n', start);
+      const end = nl === -1 ? len : nl;
+      const line = text.slice(start, end);
+      if (previewLines.length < 3) {
+        previewLines.push(line);
+      }
+      if (line.trim() !== '') {
+        lineCount++;
+      }
+      if (nl === -1) break;
+      start = nl + 1;
+    }
+    return {
+      lineCount,
+      previewText: previewLines.join('\n')
+    };
+  }
 
-    if (nonEmpty.length === 0) {
+  function createMemoCard(memo, index) {
+    const card = document.createElement('div');
+    card.className = 'memo-item';
+
+    const top = document.createElement('div');
+    top.className = 'memo-top';
+
+    const badge = document.createElement('span');
+    applyBadge(badge, memo.type);
+
+    const title = document.createElement('span');
+    title.className = 'memo-title';
+    title.textContent = memo.title || memo.key;
+    title.title = memo.title || memo.key;
+
+    top.appendChild(badge);
+    top.appendChild(title);
+    card.appendChild(top);
+
+    const { lineCount, previewText } = summarizeMemoText(memo.text);
+    const info = document.createElement('div');
+    info.className = 'memo-info';
+    const countSpan = document.createElement('span');
+    countSpan.textContent = t('popupLineCount', { count: lineCount });
+    const dateSpan = document.createElement('span');
+    dateSpan.textContent = formatDateTime(memo.updatedAt);
+    info.appendChild(countSpan);
+    info.appendChild(dateSpan);
+    card.appendChild(info);
+
+    const preview = document.createElement('div');
+    preview.className = 'memo-preview';
+    preview.textContent = previewText;
+    card.appendChild(preview);
+
+    const actions = document.createElement('div');
+    actions.className = 'memo-actions';
+
+    const copyBtn = document.createElement('button');
+    copyBtn.type = 'button';
+    copyBtn.className = 'btn btn-sub';
+    copyBtn.textContent = t('popupCopyBtn');
+    copyBtn.dataset.action = 'copy';
+    copyBtn.dataset.memoIndex = String(index);
+
+    const hasSafeUrl = Boolean(Core && Core.isSafeChzzkUrl(memo.url));
+    const openBtn = document.createElement('button');
+    openBtn.type = 'button';
+    openBtn.className = 'btn btn-sub';
+    openBtn.textContent = t('popupOpenBtn');
+    openBtn.disabled = !hasSafeUrl;
+    openBtn.dataset.action = 'open';
+    openBtn.dataset.memoIndex = String(index);
+
+    const delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.className = 'btn btn-sub btn-danger';
+    delBtn.textContent = t('popupDeleteBtn');
+    delBtn.dataset.action = 'delete';
+    delBtn.dataset.memoIndex = String(index);
+
+    actions.appendChild(copyBtn);
+    actions.appendChild(openBtn);
+    actions.appendChild(delBtn);
+    card.appendChild(actions);
+
+    return card;
+  }
+
+  function appendNextMemoPage() {
+    const existingLoadMore = document.getElementById('loadMoreBtn');
+    if (existingLoadMore) existingLoadMore.remove();
+
+    const end = Math.min(cachedMemos.length, renderedCount + MEMO_PAGE_SIZE);
+    const fragment = document.createDocumentFragment();
+    for (let i = renderedCount; i < end; i++) {
+      fragment.appendChild(createMemoCard(cachedMemos[i], i));
+    }
+    renderedCount = end;
+
+    if (renderedCount < cachedMemos.length) {
+      const moreBtn = document.createElement('button');
+      moreBtn.type = 'button';
+      moreBtn.id = 'loadMoreBtn';
+      moreBtn.className = 'btn btn-sub load-more-btn';
+      moreBtn.dataset.action = 'load-more';
+      moreBtn.textContent = t('popupLoadMoreBtn', { count: cachedMemos.length - renderedCount });
+      fragment.appendChild(moreBtn);
+    }
+
+    memoListEl.appendChild(fragment);
+  }
+
+  function renderMemosFromList(memos) {
+    cachedMemos = (memos || []).filter((m) => m.text && m.text.trim() !== '');
+    memoCountEl.textContent = t('popupMemoCount', { count: cachedMemos.length });
+    memoListEl.innerHTML = '';
+    renderedCount = 0;
+
+    if (cachedMemos.length === 0) {
       const empty = document.createElement('div');
       empty.className = 'empty';
       empty.textContent = t('popupEmptyList');
@@ -170,93 +329,51 @@
       return;
     }
 
-    for (const memo of nonEmpty) {
-      const card = document.createElement('div');
-      card.className = 'memo-item';
+    appendNextMemoPage();
+  }
 
-      const top = document.createElement('div');
-      top.className = 'memo-top';
+  async function renderMemos() {
+    const memos = await Storage.listMemos();
+    renderMemosFromList(memos);
+  }
 
-      const badge = document.createElement('span');
-      applyBadge(badge, memo.type);
+  memoListEl.addEventListener('click', async (e) => {
+    const btn = e.target.closest('button[data-action]');
+    if (!btn || !memoListEl.contains(btn)) return;
 
-      const title = document.createElement('span');
-      title.className = 'memo-title';
-      title.textContent = memo.title || memo.key;
-      title.title = memo.title || memo.key;
+    const action = btn.dataset.action;
+    if (action === 'load-more') {
+      appendNextMemoPage();
+      return;
+    }
 
-      top.appendChild(badge);
-      top.appendChild(title);
-      card.appendChild(top);
+    const index = Number(btn.dataset.memoIndex);
+    const memo = Number.isInteger(index) ? cachedMemos[index] : null;
+    if (!memo) return;
 
-      const lineCount = memo.text.split('\n').filter((l) => l.trim() !== '').length;
-      const info = document.createElement('div');
-      info.className = 'memo-info';
-      const countSpan = document.createElement('span');
-      countSpan.textContent = t('popupLineCount', { count: lineCount });
-      const dateSpan = document.createElement('span');
-      dateSpan.textContent = formatDateTime(memo.updatedAt);
-      info.appendChild(countSpan);
-      info.appendChild(dateSpan);
-      card.appendChild(info);
-
-      const preview = document.createElement('div');
-      preview.className = 'memo-preview';
-      preview.textContent = memo.text.split('\n').slice(0, 3).join('\n');
-      card.appendChild(preview);
-
-      const actions = document.createElement('div');
-      actions.className = 'memo-actions';
-
-      const copyBtn = document.createElement('button');
-      copyBtn.type = 'button';
-      copyBtn.className = 'btn btn-sub';
-      copyBtn.textContent = t('popupCopyBtn');
-      copyBtn.addEventListener('click', async () => {
-        try {
-          await navigator.clipboard.writeText(memo.text);
-          showToast(t('popupToastCopied'));
-        } catch (_) {}
-      });
-
-      const hasSafeUrl = Boolean(Core && Core.isSafeChzzkUrl(memo.url));
-      const openBtn = document.createElement('button');
-      openBtn.type = 'button';
-      openBtn.className = 'btn btn-sub';
-      openBtn.textContent = t('popupOpenBtn');
-      openBtn.disabled = !hasSafeUrl;
-      openBtn.addEventListener('click', () => {
-        if (Core && Core.isSafeChzzkUrl(memo.url)) {
-          chrome.tabs.create({ url: memo.url });
+    if (action === 'copy') {
+      try {
+        await navigator.clipboard.writeText(memo.text);
+        showToast(t('popupToastCopied'));
+      } catch (_) {}
+    } else if (action === 'open') {
+      if (Core && Core.isSafeChzzkUrl(memo.url)) {
+        chrome.tabs.create({ url: memo.url });
+      }
+    } else if (action === 'delete') {
+      const displayTitle = memo.title || memo.key;
+      openConfirm({
+        title: t('popupDeleteConfirmTitle'),
+        message: t('popupDeleteConfirmMsg', { title: displayTitle }),
+        confirmLabel: t('popupDeleteConfirmOkBtn'),
+        onConfirm: async () => {
+          await Storage.deleteMemo(memo.key);
+          showToast(t('popupToastDeleted'));
+          await renderMemos();
         }
       });
-
-      const delBtn = document.createElement('button');
-      delBtn.type = 'button';
-      delBtn.className = 'btn btn-sub btn-danger';
-      delBtn.textContent = t('popupDeleteBtn');
-      delBtn.addEventListener('click', () => {
-        const displayTitle = memo.title || memo.key;
-        openConfirm({
-          title: t('popupDeleteConfirmTitle'),
-          message: t('popupDeleteConfirmMsg', { title: displayTitle }),
-          confirmLabel: t('popupDeleteConfirmOkBtn'),
-          onConfirm: async () => {
-            await Storage.deleteMemo(memo.key);
-            showToast(t('popupToastDeleted'));
-            await renderMemos();
-          }
-        });
-      });
-
-      actions.appendChild(copyBtn);
-      actions.appendChild(openBtn);
-      actions.appendChild(delBtn);
-      card.appendChild(actions);
-
-      memoListEl.appendChild(card);
     }
-  }
+  });
 
   togglePanelBtn.addEventListener('click', async () => {
     if (!activeTabId) return;
@@ -351,8 +468,8 @@
     const nextLang = langSelect.value || 'auto';
     if (I18n) I18n.setLanguage(nextLang);
     applyPopupTranslations();
+    renderMemosFromList(cachedMemos);
     await Storage.saveSettings({ language: nextLang });
-    await renderMemos();
   });
 
   confirmCancelBtn.addEventListener('click', closeConfirm);
@@ -374,15 +491,16 @@
   });
 
   async function init() {
-    const settings = await Storage.getSettings();
+    const activeTabPromise = initActiveTab();
+    const { settings, memos } = await Storage.getSettingsAndMemos();
     const langSetting = (settings && settings.language) || 'auto';
     if (I18n) {
       I18n.setLanguage(langSetting);
       langSelect.value = I18n.normalizeLang(langSetting) || 'auto';
     }
     applyPopupTranslations();
-    await initActiveTab();
-    await renderMemos();
+    renderMemosFromList(memos);
+    await activeTabPromise;
   }
 
   init();

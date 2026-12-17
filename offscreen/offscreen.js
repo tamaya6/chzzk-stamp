@@ -17,11 +17,15 @@
   let startedAt = 0;
   let startTimestampStr = '';
   let mimeType = '';
+  let stopPromise = null;
+  let limitTriggered = false;
+  let manualStopClaimed = false;
 
   async function cleanup() {
     if (activeStream) {
       for (const track of activeStream.getTracks()) {
         try {
+          track.onended = null;
           track.stop();
         } catch (_) {}
       }
@@ -34,6 +38,20 @@
       passthroughCtx = null;
     }
     mediaRecorder = null;
+  }
+
+  function notifyRecordingEnded(res) {
+    if (manualStopClaimed) return;
+    try {
+      const payload =
+        res && res.ok
+          ? { type: 'OFFSCREEN_RECORDING_ENDED', dataUrl: res.dataUrl, filename: res.filename }
+          : { type: 'OFFSCREEN_RECORDING_ENDED' };
+      const maybePromise = chrome.runtime.sendMessage(payload);
+      if (maybePromise && typeof maybePromise.catch === 'function') {
+        maybePromise.catch(() => {});
+      }
+    } catch (_) {}
   }
 
   async function startRecording({ streamId, timestampStr, lang }) {
@@ -76,8 +94,21 @@
 
     chunks = [];
     recordedBytes = 0;
+    limitTriggered = false;
+    stopPromise = null;
+    manualStopClaimed = false;
     mimeType = AudioUtils ? AudioUtils.pickSupportedMimeType() : '';
     startTimestampStr = typeof timestampStr === 'string' ? timestampStr : '';
+
+    for (const track of activeStream.getAudioTracks()) {
+      track.onended = () => {
+        if (mediaRecorder && mediaRecorder.state === 'recording') {
+          stopRecording(false).then(notifyRecordingEnded);
+        } else if (!stopPromise) {
+          cleanup().then(() => notifyRecordingEnded(null));
+        }
+      };
+    }
 
     try {
       mediaRecorder = mimeType
@@ -96,11 +127,16 @@
       if (recordedBytes + e.data.size <= MAX_RECORDING_BYTES) {
         chunks.push(e.data);
         recordedBytes += e.data.size;
+      } else if (!limitTriggered) {
+        limitTriggered = true;
+        setTimeout(() => {
+          stopRecording(false).then(notifyRecordingEnded);
+        }, 0);
       }
     };
 
     mediaRecorder.onerror = () => {
-      cleanup();
+      cleanup().then(() => notifyRecordingEnded(null));
     };
 
     startedAt = Date.now();
@@ -108,7 +144,13 @@
     return { ok: true, startedAt };
   }
 
-  function stopRecording() {
+  function stopRecording(isManual) {
+    if (isManual) {
+      manualStopClaimed = true;
+    }
+    if (stopPromise) {
+      return stopPromise;
+    }
     if (!mediaRecorder || mediaRecorder.state === 'inactive') {
       return Promise.resolve({ ok: false, error: msg('tabRecErrNotRecording') });
     }
@@ -118,38 +160,45 @@
     const tsStr = startTimestampStr;
     const fallbackMime = mimeType || 'audio/webm';
 
-    return new Promise((resolve) => {
+    stopPromise = new Promise((resolve) => {
       recorder.onstop = async () => {
-        const durationMs = Math.max(0, Date.now() - recStart);
-        const rawBlob = new Blob(chunks, { type: recorder.mimeType || fallbackMime });
-        chunks = [];
-        recordedBytes = 0;
-        startedAt = 0;
-        startTimestampStr = '';
-        await cleanup();
+        try {
+          const durationMs = Math.max(0, Date.now() - recStart);
+          const rawBlob = new Blob(chunks, { type: recorder.mimeType || fallbackMime });
+          chunks = [];
+          recordedBytes = 0;
+          startedAt = 0;
+          startTimestampStr = '';
+          await cleanup();
 
-        if (rawBlob.size === 0) {
-          resolve({ ok: false, error: msg('recErrEmptyData') });
-          return;
+          if (rawBlob.size === 0) {
+            resolve({ ok: false, error: msg('recErrEmptyData') });
+            return;
+          }
+
+          const encoded = await AudioUtils.decodeBlobToWavBytes(rawBlob, 16000);
+          const base64 = AudioUtils.uint8ArrayToBase64(encoded.bytes);
+          const dataUrl = `data:${encoded.mime};base64,${base64}`;
+          const filename = AudioUtils.buildRecordingFilename({
+            timestampStr: tsStr,
+            date: new Date(),
+            ext: encoded.ext
+          });
+
+          resolve({
+            ok: true,
+            dataUrl,
+            filename,
+            ext: encoded.ext,
+            durationMs,
+            isSilent: encoded.isSilent
+          });
+        } catch (err) {
+          resolve({
+            ok: false,
+            error: msg('recErrStopFailed', { detail: err && err.message ? err.message : String(err) })
+          });
         }
-
-        const encoded = await AudioUtils.decodeBlobToWavBytes(rawBlob, 16000);
-        const base64 = AudioUtils.uint8ArrayToBase64(encoded.bytes);
-        const dataUrl = `data:${encoded.mime};base64,${base64}`;
-        const filename = AudioUtils.buildRecordingFilename({
-          timestampStr: tsStr,
-          date: new Date(),
-          ext: encoded.ext
-        });
-
-        resolve({
-          ok: true,
-          dataUrl,
-          filename,
-          ext: encoded.ext,
-          durationMs,
-          isSilent: encoded.isSilent
-        });
       };
 
       try {
@@ -164,7 +213,11 @@
           });
         });
       }
+    }).finally(() => {
+      stopPromise = null;
     });
+
+    return stopPromise;
   }
 
   chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
@@ -177,7 +230,7 @@
     }
 
     if (message.type === 'OFFSCREEN_STOP_RECORDING') {
-      stopRecording().then(sendResponse);
+      stopRecording(true).then(sendResponse);
       return true;
     }
 

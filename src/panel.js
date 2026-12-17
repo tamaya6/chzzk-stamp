@@ -132,7 +132,6 @@
       this._mountToParent();
       this._applyLayout();
       this.applyLanguage(this.languageSetting);
-      this._startClockLoop();
     }
 
     _mountToParent() {
@@ -149,6 +148,12 @@
         requestAnimationFrame(() => this._applyLayout());
       });
       window.addEventListener('resize', () => this._applyLayout());
+      document.addEventListener('visibilitychange', () => {
+        if (this.isOpen && !document.hidden) {
+          this._updateClock();
+        }
+        this._syncClockLoop();
+      });
 
       // Prevent CHZZK player hotkeys (Space, arrows, k, f, m, etc.) from firing when interacting with panel
       const stopKey = (e) => {
@@ -436,17 +441,6 @@
       let startRight = 24;
       let startBottom = 80;
 
-      this.els.header.addEventListener('mousedown', (e) => {
-        if (e.target.closest('button')) return;
-        const clamped = this._getClampedRect();
-        dragging = true;
-        startX = e.clientX;
-        startY = e.clientY;
-        startRight = clamped.right;
-        startBottom = clamped.bottom;
-        e.preventDefault();
-      });
-
       // Resize bottom-right corner
       let resizing = false;
       let rStartX = 0;
@@ -456,20 +450,7 @@
       let rStartRight = 24;
       let rStartBottom = 80;
 
-      this.els.resize.addEventListener('mousedown', (e) => {
-        const clamped = this._getClampedRect();
-        resizing = true;
-        rStartX = e.clientX;
-        rStartY = e.clientY;
-        rStartW = clamped.width;
-        rStartH = clamped.height;
-        rStartRight = clamped.right;
-        rStartBottom = clamped.bottom;
-        e.preventDefault();
-        e.stopPropagation();
-      });
-
-      window.addEventListener('mousemove', (e) => {
+      const onPointerMove = (e) => {
         if (dragging) {
           const dx = e.clientX - startX;
           const dy = e.clientY - startY;
@@ -514,12 +495,19 @@
           };
           this._applyLayout();
         }
-      });
+      };
 
-      window.addEventListener('mouseup', () => {
+      const detachDragListeners = () => {
+        window.removeEventListener('mousemove', onPointerMove);
+        window.removeEventListener('mouseup', onPointerUp);
+        window.removeEventListener('blur', onPointerUp);
+      };
+
+      const onPointerUp = () => {
         if (dragging || resizing) {
           dragging = false;
           resizing = false;
+          detachDragListeners();
           if (this.handlers.onSettingsChange) {
             this.handlers.onSettingsChange({
               panelPos: this.panelPos,
@@ -527,6 +515,38 @@
             });
           }
         }
+      };
+
+      const attachDragListeners = () => {
+        window.addEventListener('mousemove', onPointerMove);
+        window.addEventListener('mouseup', onPointerUp);
+        window.addEventListener('blur', onPointerUp);
+      };
+
+      this.els.header.addEventListener('mousedown', (e) => {
+        if (e.target.closest('button')) return;
+        const clamped = this._getClampedRect();
+        dragging = true;
+        startX = e.clientX;
+        startY = e.clientY;
+        startRight = clamped.right;
+        startBottom = clamped.bottom;
+        attachDragListeners();
+        e.preventDefault();
+      });
+
+      this.els.resize.addEventListener('mousedown', (e) => {
+        const clamped = this._getClampedRect();
+        resizing = true;
+        rStartX = e.clientX;
+        rStartY = e.clientY;
+        rStartW = clamped.width;
+        rStartH = clamped.height;
+        rStartRight = clamped.right;
+        rStartBottom = clamped.bottom;
+        attachDragListeners();
+        e.preventDefault();
+        e.stopPropagation();
       });
     }
 
@@ -702,6 +722,7 @@
         this._applyLayout();
         this._updateClock();
       }
+      this._syncClockLoop();
       if (this.isOpen && this.activeTab === 'edit') {
         setTimeout(() => {
           try {
@@ -1111,15 +1132,28 @@
       }, 2200);
     }
 
-    _startClockLoop() {
-      clearInterval(this._clockTimer);
+    _stopClockLoop() {
+      if (this._clockTimer !== null) {
+        clearInterval(this._clockTimer);
+        this._clockTimer = null;
+      }
+    }
+
+    _syncClockLoop() {
+      if (!this.isOpen || document.hidden) {
+        this._stopClockLoop();
+        return;
+      }
+      if (this._clockTimer !== null) return;
       this._clockTimer = setInterval(() => {
         if (typeof chrome !== 'undefined' && Storage && !Storage.isExtensionContextValid()) {
-          clearInterval(this._clockTimer);
-          this._clockTimer = null;
+          this._stopClockLoop();
           return;
         }
-        if (!this.isOpen) return;
+        if (!this.isOpen || document.hidden) {
+          this._stopClockLoop();
+          return;
+        }
         this._updateClock();
       }, 500);
     }

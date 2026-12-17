@@ -17,6 +17,8 @@
       this._recordedBytes = 0;
       this._startedAt = 0;
       this._mimeType = '';
+      this._onLimitReached = null;
+      this._limitTriggered = false;
     }
 
     isRecording() {
@@ -28,7 +30,7 @@
       return Math.max(0, Date.now() - this._startedAt);
     }
 
-    start(videoElement) {
+    start(videoElement, options) {
       if (this.isRecording()) {
         return { ok: false, error: msg('recErrAlready') };
       }
@@ -63,6 +65,8 @@
       const clonedStream = new MediaStream(this._clonedTracks);
       this._chunks = [];
       this._recordedBytes = 0;
+      this._onLimitReached = options && typeof options.onLimitReached === 'function' ? options.onLimitReached : null;
+      this._limitTriggered = false;
       this._mimeType = AudioUtils ? AudioUtils.pickSupportedMimeType() : '';
 
       try {
@@ -82,6 +86,12 @@
         if (this._recordedBytes + e.data.size <= MAX_RECORDING_BYTES) {
           this._chunks.push(e.data);
           this._recordedBytes += e.data.size;
+        } else if (!this._limitTriggered) {
+          this._limitTriggered = true;
+          if (this._onLimitReached) {
+            const cb = this._onLimitReached;
+            setTimeout(() => cb(), 0);
+          }
         }
       };
 
@@ -106,41 +116,50 @@
 
       return new Promise((resolve) => {
         recorder.onstop = async () => {
-          const durationMs = Math.max(0, Date.now() - startedAt);
-          const rawBlob = new Blob(this._chunks, { type: recorder.mimeType || fallbackMime });
-          this._chunks = [];
-          this._recordedBytes = 0;
-          this._recorder = null;
-          this._startedAt = 0;
-          this._cleanupTracks();
+          try {
+            const durationMs = Math.max(0, Date.now() - startedAt);
+            const rawBlob = new Blob(this._chunks, { type: recorder.mimeType || fallbackMime });
+            this._chunks = [];
+            this._recordedBytes = 0;
+            this._recorder = null;
+            this._startedAt = 0;
+            this._onLimitReached = null;
+            this._limitTriggered = false;
+            this._cleanupTracks();
 
-          if (rawBlob.size === 0) {
-            resolve({ ok: false, error: msg('recErrEmptyData') });
-            return;
-          }
+            if (rawBlob.size === 0) {
+              resolve({ ok: false, error: msg('recErrEmptyData') });
+              return;
+            }
 
-          if (!AudioUtils) {
+            if (!AudioUtils) {
+              resolve({
+                ok: true,
+                blob: rawBlob,
+                ext: 'webm',
+                durationMs,
+                peak: 1,
+                isSilent: false
+              });
+              return;
+            }
+
+            const encoded = await AudioUtils.decodeBlobToWavBytes(rawBlob, 16000);
+            const blob = new Blob([encoded.bytes], { type: encoded.mime });
             resolve({
               ok: true,
-              blob: rawBlob,
-              ext: 'webm',
+              blob,
+              ext: encoded.ext,
               durationMs,
-              peak: 1,
-              isSilent: false
+              peak: encoded.peak,
+              isSilent: encoded.isSilent
             });
-            return;
+          } catch (err) {
+            resolve({
+              ok: false,
+              error: msg('recErrStopFailed', { detail: err && err.message ? err.message : String(err) })
+            });
           }
-
-          const encoded = await AudioUtils.decodeBlobToWavBytes(rawBlob, 16000);
-          const blob = new Blob([encoded.bytes], { type: encoded.mime });
-          resolve({
-            ok: true,
-            blob,
-            ext: encoded.ext,
-            durationMs,
-            peak: encoded.peak,
-            isSilent: encoded.isSilent
-          });
         };
 
         try {
@@ -172,6 +191,8 @@
       this._startedAt = 0;
       this._chunks = [];
       this._recordedBytes = 0;
+      this._onLimitReached = null;
+      this._limitTriggered = false;
       recorder.onstop = null;
       recorder.ondataavailable = null;
       recorder.onerror = null;
